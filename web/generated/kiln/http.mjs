@@ -1,14 +1,23 @@
 import { createServer, request as httpRequest } from "node:http";
 import { request as httpsRequest } from "node:https";
 import { createReadStream, existsSync } from "node:fs";
-import { extname } from "node:path";
+import { dirname, extname } from "node:path";
+import { fileURLToPath } from "node:url";
 import { createElement as h, Fragment } from "react";
 import { renderToPipeableStream } from "react-dom/server";
 import { match } from "./router.mjs";
+import { hostPolicy } from "./policy.mjs";
 import { Navigation, requests, attachSignal } from "./request";
 
 const origin = new URL(process.env.API_ORIGIN || "http://127.0.0.1:8080");
-if (!["http:", "https:"].includes(origin.protocol))
+if (
+  !["http:", "https:"].includes(origin.protocol) ||
+  origin.username ||
+  origin.password ||
+  origin.search ||
+  origin.hash ||
+  origin.pathname !== "/"
+)
   throw Error("Invalid API_ORIGIN");
 const mime = {
   ".css": "text/css",
@@ -32,9 +41,8 @@ function fail(res, status, location) {
   res.writeHead(status, { "Content-Type": "text/plain; charset=utf-8" });
   res.end(res.statusMessage);
 }
-function proxy(req, res) {
-  // Preserve Host for Go's cross-origin check and preserve separate Set-Cookie lines.
-  const headers = { ...req.headers };
+function endToEnd(input) {
+  const headers = { ...input };
   for (const k of [
     "connection",
     "proxy-connection",
@@ -44,27 +52,54 @@ function proxy(req, res) {
     "te",
     "trailer",
     "proxy-authorization",
+    "proxy-authenticate",
+    ...(input.connection || "")
+      .toLowerCase()
+      .split(",")
+      .map((s) => s.trim())
+      .filter(
+        (k) =>
+          ![
+            "host",
+            "origin",
+            "cookie",
+            "authorization",
+            "sec-fetch-site",
+            "content-length",
+          ].includes(k),
+      ),
   ])
     delete headers[k];
+  return headers;
+}
+function proxy(req, res) {
+  const headers = endToEnd(req.headers);
+  for (const k of Object.keys(headers)) {
+    if (k === "forwarded" || k === "x-real-ip" || k.startsWith("x-forwarded-"))
+      delete headers[k];
+  }
   const send = origin.protocol === "https:" ? httpsRequest : httpRequest;
   const out = send(
     origin,
     { method: req.method, path: req.url, headers },
     (upstream) => {
-      const fields = { ...upstream.headers };
-      delete fields.connection;
-      delete fields["transfer-encoding"];
+      const fields = endToEnd(upstream.headers);
       res.writeHead(upstream.statusCode, fields);
       upstream.on("error", () => res.destroy()).pipe(res);
     },
   );
   out.on("error", () => fail(res, 502));
-  out.setTimeout(30000, () => out.destroy());
+  out.setTimeout(30000, () => {
+    fail(res, 504);
+    out.destroy();
+  });
   res.on("close", () => out.destroy());
   req.pipe(out);
 }
 
-export function serve(table, modules, files, hasClient) {
+export function serve(table, modules, files, hasClient, revision) {
+  const allowedHost = hostPolicy();
+  const dir = dirname(fileURLToPath(import.meta.url));
   const assets = new Map(
     files
       .filter((name) => !name.startsWith("_kiln/"))
@@ -73,9 +108,14 @@ export function serve(table, modules, files, hasClient) {
         "public/" + name,
       ]),
   );
-  for (const name of ["client.js", "server.css", "client.css"]) {
-    if (existsSync(".kiln/" + name))
-      assets.set("/_kiln/" + name, ".kiln/" + name);
+  for (const name of [
+    "client.js",
+    "server.css",
+    "client.css",
+    ...(revision ? ["runtime.js"] : []),
+  ]) {
+    if (existsSync(dir + "/" + name))
+      assets.set("/_kiln/" + name, dir + "/" + name);
   }
   const styles = [...assets.keys()].filter(
     (k) => k.startsWith("/_kiln/") && k.endsWith(".css"),
@@ -88,6 +128,9 @@ export function serve(table, modules, files, hasClient) {
   async function handle(req, res) {
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Cache-Control", "private, no-store");
+    res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+    res.setHeader("X-Frame-Options", "SAMEORIGIN");
+    if (!allowedHost(req.headers.host)) return fail(res, 400);
     if (!req.url.startsWith("/") || /^\/[\/\\]/.test(req.url))
       return fail(res, 400);
     const url = new URL(req.url, "http://kiln.local");
@@ -157,6 +200,7 @@ export function serve(table, modules, files, hasClient) {
         if (size > 1048576) return fail(res, 413);
         chunks.push(chunk);
       }
+      if (controller.signal.aborted) return;
       content = await page.action(
         new URLSearchParams(Buffer.concat(chunks).toString()),
         props,
@@ -183,7 +227,12 @@ export function serve(table, modules, files, hasClient) {
     if (res.destroyed || res.writableEnded || controller.signal.aborted) return;
     let failed = false;
     stream = renderToPipeableStream(tree, {
-      bootstrapModules: hasClient ? ["/_kiln/client.js"] : [],
+      bootstrapModules: [
+        ...(hasClient ? ["/_kiln/client.js"] : []),
+        ...(revision && req.method === "GET"
+          ? ["/_kiln/reload.js?revision=" + revision]
+          : []),
+      ],
       onShellReady() {
         res.writeHead(failed ? 500 : 200, {
           "Content-Type": "text/html; charset=utf-8",
@@ -197,7 +246,7 @@ export function serve(table, modules, files, hasClient) {
       onError(e) {
         if (e instanceof Navigation || controller.signal.aborted) return;
         failed = true;
-        console.error("Kiln SSR:", e);
+        console.error("Kiln SSR failed", revision ? e : "");
       },
     });
   }
@@ -207,16 +256,24 @@ export function serve(table, modules, files, hasClient) {
         if (res.destroyed || res.writableEnded) return;
         if (e instanceof Navigation) return fail(res, e.status, e.location);
         if (e instanceof URIError) return fail(res, 400);
-        console.error("Kiln request:", e);
+        console.error("Kiln request failed", revision ? e : "");
         fail(res, 500);
       }),
     ),
   );
+  server.headersTimeout = 10000;
+  server.requestTimeout = 30000;
+  server.keepAliveTimeout = 5000;
   const host = process.env.KILN_HOST || "127.0.0.1";
-  server.listen(Number(process.env.PORT || 3000), host, () =>
-    console.log("Kiln listening on", server.address()),
-  );
-  const stop = () => server.close(() => process.exit(0));
+  server.listen(Number(process.env.PORT || 3000), host, () => {
+    if (revision && process.send) process.send({ port: server.address().port });
+    else console.log("Kiln listening on", server.address());
+  });
+  const stop = () => {
+    server.close(() => process.exit(0));
+    setTimeout(() => server.closeAllConnections(), 10000).unref();
+  };
+  if (revision && process.connected) process.once("disconnect", stop);
   process.once("SIGTERM", stop);
   process.once("SIGINT", stop);
 }

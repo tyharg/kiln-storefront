@@ -45,6 +45,7 @@ test(
         ...process.env,
         PORT: "0",
         KILN_RENDER_TIMEOUT_MS: "1400",
+        KILN_ALLOWED_HOSTS: "127.0.0.1",
         KILN_HOST: "127.0.0.1",
       },
     });
@@ -60,6 +61,8 @@ test(
         const reader = res.body.getReader();
         const shell = Buffer.from((await reader.read()).value).toString();
         assert.match(shell, /waiting/);
+        assert.equal(res.headers.get("x-frame-options"), "SAMEORIGIN");
+        assert.doesNotMatch(shell, /_kiln\/reload.js/);
         assert.ok(shell.includes(name));
         assert.ok(!shell.includes("delayed-"));
         let rest = "";
@@ -75,7 +78,14 @@ test(
     assert.equal((await fetch(url + "/missing/path")).status, 404);
     assert.equal((await fetch(url + "/missing")).status, 404);
     assert.equal((await fetch(url + "/wait")).status, 504);
-    assert.equal((await fetch(url + "/_kiln/server.mjs")).status, 404);
+    for (const privateAsset of [
+      "server.mjs",
+      "reload.js",
+      "events",
+      "runtime.js",
+    ]) {
+      assert.equal((await fetch(url + "/_kiln/" + privateAsset)).status, 404);
+    }
     writeFileSync(
       dir + "/app/private.tsx",
       '"use client"; import {request,notFound,requestSignal} from "../generated/kiln/request"; export function Leak(){return request().url}',

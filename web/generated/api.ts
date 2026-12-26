@@ -5,9 +5,13 @@ export class ApiError extends Error {
 export function client(base = "", headers: Record<string,string> = {}, signal?: () => AbortSignal | undefined) {
   async function request<T>(method: string, path: string, input?: object): Promise<T> {
     const read = method === "GET" || method === "DELETE"
-    const query = read && input ? "?" + new URLSearchParams(input as Record<string,string>) : ""
+    const params = new URLSearchParams()
+    if (read && input) for (const [name,value] of Object.entries(input)) {
+      if (value !== undefined && value !== null) params.set(name,String(value))
+    }
+    const query = params.size ? "?" + params : ""
     const response = await fetch(base + path + query, {
-      method, signal:signal?.(), cache: "no-store", headers: {"Content-Type":"application/json", ...headers},
+      method, signal:signal?.(), cache: "no-store", redirect:"error", headers: {"Content-Type":"application/json", ...headers},
       body: read ? undefined : JSON.stringify(input ?? {})
     })
     if (!response.ok) throw new ApiError(response.status, (await response.json().catch(()=>({}))).detail || response.statusText)

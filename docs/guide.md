@@ -2,6 +2,150 @@
 
 [Quickstart](quickstart.md) · [Open the local documentation](http://127.0.0.1:3000/docs)
 
+## Command line
+
+Use Kiln to generate code, run the app, inspect routes and prepare a production build.
+
+### Find a command
+
+Run kiln by itself to see the available commands. Each command has its own help and examples. Project commands work from subdirectories, including pages and controllers.
+
+```sh
+kiln
+kiln help generate
+kiln g resource --help
+kiln docs
+```
+
+The CLI prints errors to standard error and exits with a nonzero status. Set NO_COLOR to disable terminal colors.
+
+### Start a server
+
+Use kiln server, kiln s, kiln dev or kiln runserver. Run one of these commands at a time. The first needs no database. The second runs the web server, Go API and worker together.
+
+```sh
+kiln s --web -p 3100
+kiln server -p 3100 --api-port 8181
+```
+
+The full stack needs Docker Compose or configured stores. Use kiln setup for a fresh checkout. Use kiln setup --web to install only browser and rendering dependencies.
+
+### Preview and generate code
+
+Try these examples in a new project. The first command lists the planned files. Remove --dry-run to write them. Resource fields accept string, integer, decimal and bool.
+
+```sh
+kiln g scaffold Book title:string cents:integer --dry-run
+kiln g resource Book title:string cents:integer
+kiln g controller Welcome
+kiln g service Inventory
+kiln g page 'authors/[name]'
+```
+
+Scaffold is an alias for resource. Open /authors/Ada to try the dynamic page. The Welcome controller handles GET /api/v1/welcome. Use kiln sync to refresh generated wiring and clients after editing Go actions.
+
+### Inspect the application
+
+Filter by part of a URL, action or policy. Limit output to pages or API actions. Use JSON for scripts.
+
+```sh
+kiln routes -g books
+kiln routes --method GET --json
+kiln routes --web
+kiln services --json
+kiln models
+```
+
+Run kiln doctor to check local tools, generated wiring and database configuration. It does not connect to the databases. Use kiln doctor --web for a web-only project.
+
+### Work with migrations
+
+Run these commands separately. Edit the generated SQL file before migrating. Check the target database and review pending changes first.
+
+```sh
+kiln g migration add_book_index
+kiln db status
+kiln db:migrate
+kiln db status
+```
+
+The status command reads the SQL migration ledger in PostgreSQL. It does not start services or show Ent schema differences. Both db migrate and db:migrate work. Use kiln db seed only on a disposable development database.
+
+### Test and build
+
+Run the Go suite, web tests and TypeScript checks. Add --race for Go race detection. Build the server and the production web bundle together, or select one side.
+
+```sh
+kiln test --race
+kiln test --api --run TestBook
+kiln build
+kiln build --web
+```
+
+The binaries and bundles go into .kiln/server and web/.kiln. Run kiln setup --web first if the JavaScript dependencies are missing.
+
+### Enable shell completion
+
+For a Zsh session, initialize completion and load Kiln’s command and flag suggestions.
+
+```sh
+autoload -Uz compinit && compinit
+source <(kiln completion zsh)
+```
+
+For Bash, Fish and PowerShell, run kiln completion --help for the supported shells and kiln completion bash --help for shell-specific instructions.
+
+## Hot reload
+
+Keep the browser open while editing a page, a client component or the Go API.
+
+### Start the watcher
+
+From your project, run kiln s for the full stack. For pages that need no API, use kiln s --web instead. Open the local URL and save a file in web/app.
+
+```sh
+kiln s
+```
+
+Keep the development server on loopback. Its error overlay may include source code. Use kiln build for deployment.
+
+### What changes on save
+
+Edit a CSS rule to see the new style without losing focus. Edit the label of an exported “use client” component to keep compatible React state. Changing hooks or exports can reset state. Server pages, layouts and Go changes reload the document, so unsaved form input can be lost.
+
+Kiln does not replay POST submissions. Return to a GET page after a form action to resume live updates.
+
+### Recover from a build error
+
+The last successful build stays available after a compile error. Read the browser message and terminal output, fix the file and save again. The overlay clears on recovery. If the API cannot start, check its logs and run kiln doctor.
+
+The watcher never runs migrations. After editing a schema, stop the server, review the migration, run kiln db migrate and restart. Restart after changing environment variables or dependencies.
+
+### Upgrade an existing project
+
+Commit local edits first. From the project root, update both the CLI and the Go module, install React Refresh for development and sync the generated runtime. Review the generated files and lockfile before committing.
+
+```sh
+go install github.com/tyharg/kiln/cmd/kiln@v0.4.0
+go get github.com/tyharg/kiln@v0.4.0
+go mod tidy
+npm --prefix web install --save-dev --save-exact react-refresh@0.19.0
+kiln sync
+kiln s
+```
+
+Upgrading from v0.3 or earlier signs browser users out once. New browser sessions and bearer tokens use separate Redis keys. Deploy all API replicas together to avoid inconsistent sign-in during the transition.
+
+### Check production settings
+
+Run this command with the deployment environment loaded. Set KILN_ENV and NODE_ENV to production. Set KILN_ALLOWED_HOSTS to the public hostname and internal API hostname, separated by commas without ports. Include the host used by API_ORIGIN.
+
+```sh
+kiln check --deploy
+```
+
+The check runs offline. Verify database connections, TLS, reverse proxy behavior and worker processing in staging.
+
 ## Book catalog
 
 Kiln builds web applications with Go and React. Start with a small book catalog to see how a page, a database table and an API fit together.
@@ -49,7 +193,7 @@ A page is a React component in a folder. Kiln turns the folder name into a URL a
 
 ### Make a page
 
-Create web/app/about/page.tsx and paste this component into it. Refresh /about after the development server rebuilds.
+Create web/app/about/page.tsx and paste this component into it. Save the file and open /about. Further edits appear automatically.
 
 ```tsx
 export default function About() {

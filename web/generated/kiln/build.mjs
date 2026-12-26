@@ -3,13 +3,11 @@ import {
   existsSync,
   readFileSync,
   readdirSync,
-  watch,
   mkdirSync,
   writeFileSync,
   rmSync,
 } from "node:fs";
-import { spawn } from "node:child_process";
-import { once } from "node:events";
+import { createRequire } from "node:module";
 import { resolve, dirname, relative } from "node:path";
 import { routes } from "./router.mjs";
 
@@ -44,7 +42,7 @@ const common = {
   define: { "process.env.NODE_ENV": q(dev ? "development" : "production") },
 };
 
-async function compile() {
+async function compile(dir = ".kiln", revision = null) {
   const source = files("app");
   const table = routes(source);
   if (!table.length) throw Error("No app/**/page.tsx routes");
@@ -78,17 +76,42 @@ async function compile() {
       entries.push(q(file + "#" + name) + ":c" + index + "[" + q(name) + "]");
   }
   const outputs = [];
+  const refresh = dev && entries.length > 0 && hasRefresh();
+  if (refresh) {
+    const shared = await build({
+      ...common,
+      platform: "browser",
+      outfile: dir + "/runtime.js",
+      stdin: {
+        resolveDir: root,
+        contents: `const runtime = require("react-refresh/runtime");
+        runtime.injectIntoGlobalHook(window);
+        globalThis.__kilnReact = {
+          runtime, react: require("react"), "react-dom":require("react-dom"),
+          "react-dom/client":require("react-dom/client"), "react/jsx-runtime":require("react/jsx-runtime"),
+          "react/jsx-dev-runtime":require("react/jsx-dev-runtime")
+        };`,
+      },
+    });
+    outputs.push(...shared.outputFiles);
+  }
   if (entries.length) {
     const browser = await build({
       ...common,
       platform: "browser",
-      outfile: ".kiln/client.js",
+      outfile: dir + "/client.js",
+      banner: refresh ? { js: 'import "/_kiln/runtime.js";' } : {},
       stdin: {
         resolveDir: root,
         contents: [
           ...browserImports,
           'import {hydrate} from "./generated/kiln/hydrate.mjs"',
-          "hydrate({" + entries.join(",") + "})",
+          ...(refresh
+            ? [
+                'import {refresh} from "./generated/kiln/refresh.mjs"',
+                "refresh({" + entries.join(",") + "}, hydrate)",
+              ]
+            : ["hydrate({" + entries.join(",") + "})"]),
         ].join("\n"),
       },
       plugins: [
@@ -96,6 +119,19 @@ async function compile() {
         {
           name: "kiln-browser",
           setup(b) {
+            if (refresh) {
+              b.onResolve(
+                {
+                  filter:
+                    /^react(?:-dom(?:\/client)?|\/jsx-(?:dev-)?runtime)?$/,
+                },
+                (args) => ({ path: args.path, namespace: "kiln-react" }),
+              );
+              b.onLoad({ filter: /.*/, namespace: "kiln-react" }, (args) => ({
+                contents:
+                  "module.exports=globalThis.__kilnReact[" + q(args.path) + "]",
+              }));
+            }
             b.onLoad(
               {
                 filter:
@@ -121,7 +157,7 @@ async function compile() {
     ...common,
     platform: "node",
     packages: "external",
-    outfile: ".kiln/server.mjs",
+    outfile: dir + "/server.mjs",
     stdin: {
       resolveDir: root,
       contents: [
@@ -135,6 +171,8 @@ async function compile() {
           q(files("public")) +
           "," +
           Boolean(entries.length) +
+          "," +
+          q(revision) +
           ")",
       ].join("\n"),
     },
@@ -180,10 +218,10 @@ async function compile() {
     ],
   });
   outputs.push(...server.outputFiles);
-  mkdirSync(".kiln", { recursive: true });
+  mkdirSync(dir, { recursive: true });
   for (const name of ["client.js", "server.css", "client.css"]) {
-    if (!outputs.some((o) => o.path === resolve(".kiln", name)))
-      rmSync(".kiln/" + name, { force: true });
+    if (!outputs.some((o) => o.path === resolve(dir, name)))
+      rmSync(dir + "/" + name, { force: true });
   }
   for (const output of outputs) writeFileSync(output.path, output.contents);
   console.log(
@@ -193,51 +231,26 @@ async function compile() {
     entries.length,
     "client exports",
   );
+  return {
+    refresh,
+    clients: new Set(candidates),
+    boundaries: entries.join("|"),
+    styles: outputs
+      .filter((o) => o.path.endsWith(".css"))
+      .map((o) => relative(dir, o.path))
+      .join("|"),
+  };
 }
-if (!dev) await compile();
-else {
-  let child,
-    timer,
-    queue = Promise.resolve(),
-    stopping = false;
-  async function restart() {
-    try {
-      await compile();
-      if (child?.exitCode === null && !child.signalCode) {
-        const exited = once(child, "exit");
-        child.kill();
-        await exited;
-      }
-      if (!stopping)
-        child = spawn(process.execPath, [".kiln/server.mjs"], {
-          stdio: "inherit",
-        });
-    } catch (e) {
-      console.error(e.message);
-    }
+
+function hasRefresh() {
+  try {
+    createRequire(import.meta.url).resolve("react-refresh/runtime");
+    return true;
+  } catch {
+    return false;
   }
-  function rebuild() {
-    clearTimeout(timer);
-    timer = setTimeout(() => {
-      queue = queue.then(restart);
-    }, 120);
-  }
-  for (const dir of [
-    "app",
-    "components",
-    "hooks",
-    "lib",
-    "generated",
-    "public",
-    "payload.config.ts",
-  ]) {
-    if (existsSync(dir)) watch(dir, { recursive: true }, rebuild);
-  }
-  for (const s of ["SIGTERM", "SIGINT"])
-    process.once(s, () => {
-      stopping = true;
-      child?.kill();
-      process.exit(0);
-    });
-  queue = queue.then(restart);
 }
+if (dev) {
+  const { develop } = await import("./dev.mjs");
+  await develop(compile);
+} else await compile();

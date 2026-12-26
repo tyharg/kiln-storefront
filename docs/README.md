@@ -7,7 +7,7 @@
 Requires Go 1.25.6+, Node 24.x with npm, and Docker with Compose. Alternatively provide your own PostgreSQL, Redis, and MongoDB connections.
 
 ```sh
-go install github.com/tyharg/kiln/cmd/kiln@v0.2.1
+go install github.com/tyharg/kiln/cmd/kiln@v0.4.0
 export PATH="$(go env GOPATH)/bin:$PATH"
 git clone https://github.com/tyharg/kiln-storefront.git
 cd kiln-storefront
@@ -26,6 +26,10 @@ Visit [Loam](http://localhost:3000) and [your account](http://localhost:3000/acc
 These accounts share demo data. Use only disposable development databases. The seed refuses to run with KILN_ENV=production. Never expose a seeded database to the public.
 
 To skip Docker, set DATABASE_URL, REDIS_URL and MONGODB_URI in an ignored .env file at the root. Use dedicated databases. The MongoDB database defaults to kiln. Run the same setup and seed commands. Start with unused ports 3000 and 8080.
+
+## Development
+
+Run `kiln s` from the project. Save CSS to see styles change in place. Compatible React client edits preserve state. Server page and Go changes reload the browser. See [Hot reload](https://tyharg.com/kiln/reload/) for upgrade and recovery instructions.
 
 ## Web runtime
 

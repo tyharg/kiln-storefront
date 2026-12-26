@@ -7,8 +7,8 @@
       {
         "title": "Install the CLI",
         "body": "On macOS or Linux, install Go 1.25.6 or later and Node.js 24 with npm. From the directory where you keep projects, run the following commands.",
-        "code": "go install github.com/tyharg/kiln/cmd/kiln@v0.2.1\nexport PATH=\"$(go env GOPATH)/bin:$PATH\"\nkiln version",
-        "note": "The last command should print v0.2.1. Add the export line to your shell profile if you want kiln on your path in future terminals."
+        "code": "go install github.com/tyharg/kiln/cmd/kiln@v0.4.0\nexport PATH=\"$(go env GOPATH)/bin:$PATH\"\nkiln version",
+        "note": "The last command should print v0.4.0. Add the export line to your shell profile if you want kiln on your path in future terminals."
       },
       {
         "title": "Start a new app",
@@ -18,7 +18,7 @@
       },
       {
         "title": "Change the homepage",
-        "body": "Replace the contents of web/app/page.tsx with this component. Save the file, wait for the rebuild and refresh your browser.",
+        "body": "Replace the contents of web/app/page.tsx with this component. Save the file. Kiln rebuilds the page and reloads your browser automatically.",
         "code": "export default function Home() {\n  return <main><h1>My library</h1></main>\n}",
         "note": "You should see “My library”. To check the server HTML, run curl http://127.0.0.1:3000/ in a second terminal. The heading is present before any browser JavaScript runs."
       },
@@ -33,6 +33,90 @@
         "body": "From a separate parent directory, with Docker running and the default ports free, clone the Kiln example storefront. Use a fresh development database for the demo seed.",
         "code": "git clone https://github.com/tyharg/kiln-storefront.git\ncd kiln-storefront\nkiln setup\nkiln db seed\nkiln dev",
         "note": "Open http://127.0.0.1:3000 and choose a product. The example includes a cart, demo accounts and simulated checkout. The guide stays available at /docs."
+      }
+    ]
+  },
+  {
+    "slug": "cli",
+    "title": "Command line",
+    "summary": "Use Kiln to generate code, run the app, inspect routes and prepare a production build.",
+    "sections": [
+      {
+        "title": "Find a command",
+        "body": "Run kiln by itself to see the available commands. Each command has its own help and examples. Project commands work from subdirectories, including pages and controllers.",
+        "code": "kiln\nkiln help generate\nkiln g resource --help\nkiln docs",
+        "note": "The CLI prints errors to standard error and exits with a nonzero status. Set NO_COLOR to disable terminal colors."
+      },
+      {
+        "title": "Start a server",
+        "body": "Use kiln server, kiln s, kiln dev or kiln runserver. Run one of these commands at a time. The first needs no database. The second runs the web server, Go API and worker together.",
+        "code": "kiln s --web -p 3100\nkiln server -p 3100 --api-port 8181",
+        "note": "The full stack needs Docker Compose or configured stores. Use kiln setup for a fresh checkout. Use kiln setup --web to install only browser and rendering dependencies."
+      },
+      {
+        "title": "Preview and generate code",
+        "body": "Try these examples in a new project. The first command lists the planned files. Remove --dry-run to write them. Resource fields accept string, integer, decimal and bool.",
+        "code": "kiln g scaffold Book title:string cents:integer --dry-run\nkiln g resource Book title:string cents:integer\nkiln g controller Welcome\nkiln g service Inventory\nkiln g page 'authors/[name]'",
+        "note": "Scaffold is an alias for resource. Open /authors/Ada to try the dynamic page. The Welcome controller handles GET /api/v1/welcome. Use kiln sync to refresh generated wiring and clients after editing Go actions."
+      },
+      {
+        "title": "Inspect the application",
+        "body": "Filter by part of a URL, action or policy. Limit output to pages or API actions. Use JSON for scripts.",
+        "code": "kiln routes -g books\nkiln routes --method GET --json\nkiln routes --web\nkiln services --json\nkiln models",
+        "note": "Run kiln doctor to check local tools, generated wiring and database configuration. It does not connect to the databases. Use kiln doctor --web for a web-only project."
+      },
+      {
+        "title": "Work with migrations",
+        "body": "Run these commands separately. Edit the generated SQL file before migrating. Check the target database and review pending changes first.",
+        "code": "kiln g migration add_book_index\nkiln db status\nkiln db:migrate\nkiln db status",
+        "note": "The status command reads the SQL migration ledger in PostgreSQL. It does not start services or show Ent schema differences. Both db migrate and db:migrate work. Use kiln db seed only on a disposable development database."
+      },
+      {
+        "title": "Test and build",
+        "body": "Run the Go suite, web tests and TypeScript checks. Add --race for Go race detection. Build the server and the production web bundle together, or select one side.",
+        "code": "kiln test --race\nkiln test --api --run TestBook\nkiln build\nkiln build --web",
+        "note": "The binaries and bundles go into .kiln/server and web/.kiln. Run kiln setup --web first if the JavaScript dependencies are missing."
+      },
+      {
+        "title": "Enable shell completion",
+        "body": "For a Zsh session, initialize completion and load Kiln’s command and flag suggestions.",
+        "code": "autoload -Uz compinit && compinit\nsource <(kiln completion zsh)",
+        "note": "For Bash, Fish and PowerShell, run kiln completion --help for the supported shells and kiln completion bash --help for shell-specific instructions."
+      }
+    ]
+  },
+  {
+    "slug": "reload",
+    "title": "Hot reload",
+    "summary": "Keep the browser open while editing a page, a client component or the Go API.",
+    "sections": [
+      {
+        "title": "Start the watcher",
+        "body": "From your project, run kiln s for the full stack. For pages that need no API, use kiln s --web instead. Open the local URL and save a file in web/app.",
+        "code": "kiln s",
+        "note": "Keep the development server on loopback. Its error overlay may include source code. Use kiln build for deployment."
+      },
+      {
+        "title": "What changes on save",
+        "body": "Edit a CSS rule to see the new style without losing focus. Edit the label of an exported “use client” component to keep compatible React state. Changing hooks or exports can reset state. Server pages, layouts and Go changes reload the document, so unsaved form input can be lost.",
+        "note": "Kiln does not replay POST submissions. Return to a GET page after a form action to resume live updates."
+      },
+      {
+        "title": "Recover from a build error",
+        "body": "The last successful build stays available after a compile error. Read the browser message and terminal output, fix the file and save again. The overlay clears on recovery. If the API cannot start, check its logs and run kiln doctor.",
+        "note": "The watcher never runs migrations. After editing a schema, stop the server, review the migration, run kiln db migrate and restart. Restart after changing environment variables or dependencies."
+      },
+      {
+        "title": "Upgrade an existing project",
+        "body": "Commit local edits first. From the project root, update both the CLI and the Go module, install React Refresh for development and sync the generated runtime. Review the generated files and lockfile before committing.",
+        "code": "go install github.com/tyharg/kiln/cmd/kiln@v0.4.0\ngo get github.com/tyharg/kiln@v0.4.0\ngo mod tidy\nnpm --prefix web install --save-dev --save-exact react-refresh@0.19.0\nkiln sync\nkiln s",
+        "note": "Upgrading from v0.3 or earlier signs browser users out once. New browser sessions and bearer tokens use separate Redis keys. Deploy all API replicas together to avoid inconsistent sign-in during the transition."
+      },
+      {
+        "title": "Check production settings",
+        "body": "Run this command with the deployment environment loaded. Set KILN_ENV and NODE_ENV to production. Set KILN_ALLOWED_HOSTS to the public hostname and internal API hostname, separated by commas without ports. Include the host used by API_ORIGIN.",
+        "code": "kiln check --deploy",
+        "note": "The check runs offline. Verify database connections, TLS, reverse proxy behavior and worker processing in staging."
       }
     ]
   },
@@ -68,7 +152,7 @@
     "sections": [
       {
         "title": "Make a page",
-        "body": "Create web/app/about/page.tsx and paste this component into it. Refresh /about after the development server rebuilds.",
+        "body": "Create web/app/about/page.tsx and paste this component into it. Save the file and open /about. Further edits appear automatically.",
         "code": "export default function About() {\n  return <main><h1>About our library</h1></main>\n}",
         "note": "Use web/app/layout.tsx for the shared document, navigation and footer. Nested layouts wrap only the pages below them."
       },
