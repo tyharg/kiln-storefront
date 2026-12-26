@@ -34,6 +34,9 @@
     sans-serif;
 }
 .kg-nav .kg-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   font:
     bold 28px Georgia,
     serif;

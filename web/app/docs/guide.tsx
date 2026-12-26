@@ -48,8 +48,10 @@ export function renderGuide({
   ));
   return (
     <main className="kiln-guide">
+      <title>{`Kiln Docs · ${q ? "Search" : chapter.title}`}</title>
       <div className="kg-nav">
         <a className="kg-brand" href="/docs">
+          <img src="/jug.svg" alt="" width="28" height="33" />
           Kiln <span>Docs</span>
         </a>
         <form action="/docs" role="search">

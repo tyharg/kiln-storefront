@@ -226,7 +226,7 @@ kiln setup
 kiln db seed
 ```
 
-The seed command needs a services.Seed function. Loam includes one. A new project can start with empty tables.
+The seed command needs a services.Seed function. The example storefront includes one. A new project can start with empty tables.
 
 ### Add documents
 
@@ -237,7 +237,7 @@ kiln add mongodb
 kiln setup
 ```
 
-Inject *kiln.App into a service and check App.Mongo before use. In Loam, MongoDB supplies recommended product slugs. PostgreSQL still determines which products are active and what they cost.
+Inject *kiln.App into a service and check App.Mongo before use. In the example storefront, MongoDB supplies recommended product slugs. PostgreSQL still determines which products are active and what they cost.
 
 ## Accounts and permissions
 
@@ -276,7 +276,7 @@ For a private order history, take the owner from ctx.User.ID and use it in the d
 return c.Orders.History(ctx, ctx.User.ID)
 ```
 
-Loam includes a session controller, protected inventory writes and buyer-specific order history. A freshly generated resource supplies policy checks. Your application supplies the sign-in flow.
+The example storefront includes a session controller, protected inventory writes and buyer-specific order history. A freshly generated resource supplies policy checks. Your application supplies the sign-in flow.
 
 ## Background jobs
 

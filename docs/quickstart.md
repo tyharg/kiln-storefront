@@ -52,7 +52,7 @@ Open /books for the list and /api/v1/books for its JSON. An empty array means th
 
 ## Run the example instead
 
-From a separate parent directory, with Docker running and the default ports free, clone Loam. Use a fresh development database for the demo seed.
+From a separate parent directory, with Docker running and the default ports free, clone the Kiln example storefront. Use a fresh development database for the demo seed.
 
 ```sh
 git clone https://github.com/tyharg/kiln-storefront.git

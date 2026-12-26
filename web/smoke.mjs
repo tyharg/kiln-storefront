@@ -12,7 +12,16 @@ try {
   p.on("response", (r) => {
     if (r.status() >= 400) console.log(r.status(), r.url());
   });
+  for (const path of ["/docs", "/docs/quickstart", "/docs?q=Redis"]) {
+    const docs = await p.goto(site + path);
+    assert.equal(docs.status(), 200);
+    assert.equal(await p.title(), path.includes("?") ? "Kiln Docs · Search" : "Kiln Docs · Quickstart");
+    assert.doesNotMatch(await docs.text(), /Loam|Studio ceramics|Small-batch stoneware/);
+    assert.equal(await p.locator(".kg-brand").getAttribute("href"), "/docs");
+    assert.equal(await p.locator("header, footer, a[href='/bag']").count(), 0);
+  }
   const response = await p.goto(site);
+  assert.match(await p.title(), /Loam/);
   assert.match(await response.text(), /Grove Pitcher/);
   await p.screenshot({ path: "../.kiln/desktop.jpg" });
   await p.setViewportSize({ width: 390, height: 844 });

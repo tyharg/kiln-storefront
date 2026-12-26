@@ -30,7 +30,7 @@
       },
       {
         "title": "Run the example instead",
-        "body": "From a separate parent directory, with Docker running and the default ports free, clone Loam. Use a fresh development database for the demo seed.",
+        "body": "From a separate parent directory, with Docker running and the default ports free, clone the Kiln example storefront. Use a fresh development database for the demo seed.",
         "code": "git clone https://github.com/tyharg/kiln-storefront.git\ncd kiln-storefront\nkiln setup\nkiln db seed\nkiln dev",
         "note": "Open http://127.0.0.1:3000 and choose a product. The example includes a cart, demo accounts and simulated checkout. The guide stays available at /docs."
       }
@@ -157,13 +157,13 @@
         "title": "Use existing services",
         "body": "Set DATABASE_URL and REDIS_URL in the ignored .env file at the project root to use your own development services. With both set, setup skips Docker Compose. Keep development and production data separate.",
         "code": "kiln setup\nkiln db seed",
-        "note": "The seed command needs a services.Seed function. Loam includes one. A new project can start with empty tables."
+        "note": "The seed command needs a services.Seed function. The example storefront includes one. A new project can start with empty tables."
       },
       {
         "title": "Add documents",
         "body": "For a local MongoDB service, run these commands from your project. With an external database, set MONGODB_URI and MONGO_DATABASE instead.",
         "code": "kiln add mongodb\nkiln setup",
-        "note": "Inject *kiln.App into a service and check App.Mongo before use. In Loam, MongoDB supplies recommended product slugs. PostgreSQL still determines which products are active and what they cost."
+        "note": "Inject *kiln.App into a service and check App.Mongo before use. In the example storefront, MongoDB supplies recommended product slugs. PostgreSQL still determines which products are active and what they cost."
       }
     ]
   },
@@ -188,7 +188,7 @@
         "title": "Check ownership",
         "body": "For a private order history, take the owner from ctx.User.ID and use it in the database query. Never rely on an email or owner ID supplied by the browser.",
         "code": "return c.Orders.History(ctx, ctx.User.ID)",
-        "note": "Loam includes a session controller, protected inventory writes and buyer-specific order history. A freshly generated resource supplies policy checks. Your application supplies the sign-in flow."
+        "note": "The example storefront includes a session controller, protected inventory writes and buyer-specific order history. A freshly generated resource supplies policy checks. Your application supplies the sign-in flow."
       }
     ]
   },
