@@ -3,7 +3,6 @@ package controllers
 import (
 	"github.com/tyharg/kiln"
 	"github.com/tyharg/kiln-storefront/app/services"
-	"strconv"
 )
 
 type ProductsController struct{ Catalog *services.Catalog }
@@ -17,20 +16,23 @@ func (c *ProductsController) Show(ctx *kiln.Context, _ kiln.Empty) (services.Pie
 
 // Policy: admin
 func (c *ProductsController) Create(ctx *kiln.Context, in services.Piece) (services.Piece, error) {
-	return c.Catalog.Save(ctx, 0, in)
+	return c.Catalog.Create(ctx, in)
 }
 
 // Policy: admin
-func (c *ProductsController) Update(ctx *kiln.Context, in services.Piece) (services.Piece, error) {
-	id, e := strconv.Atoi(ctx.Request.PathValue("id"))
-	if e != nil || id < 1 {
-		return services.Piece{}, kiln.Fail(400, "Invalid id")
+func (c *ProductsController) Update(ctx *kiln.Context, in services.ProductPatch) (services.Piece, error) {
+	id, e := ctx.PositiveID("id")
+	if e != nil {
+		return services.Piece{}, e
 	}
-	return c.Catalog.Save(ctx, id, in)
+	return c.Catalog.Update(ctx, id, in)
 }
 
 // Policy: admin
 func (c *ProductsController) Delete(ctx *kiln.Context, _ kiln.Empty) (kiln.Empty, error) {
-	id, _ := strconv.Atoi(ctx.Request.PathValue("id"))
+	id, e := ctx.PositiveID("id")
+	if e != nil {
+		return kiln.Empty{}, e
+	}
 	return kiln.Empty{}, c.Catalog.Archive(ctx, id)
 }

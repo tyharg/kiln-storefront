@@ -1,5 +1,22 @@
 {
   "components": {
+    "schemas": {
+      "Problem": {
+        "properties": {
+          "detail": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "status",
+          "detail"
+        ],
+        "type": "object"
+      }
+    },
     "securitySchemes": {
       "bearer": {
         "scheme": "bearer",
@@ -37,27 +54,37 @@
                           "product": {
                             "properties": {
                               "category": {
-                                "type": "string"
+                                "type": "string",
+                                "x-max-bytes": 40
                               },
                               "description": {
-                                "type": "string"
+                                "type": "string",
+                                "x-max-bytes": 900
                               },
                               "id": {
                                 "type": "integer"
                               },
                               "image": {
+                                "maximum": 5,
+                                "minimum": 0,
                                 "type": "integer"
                               },
                               "name": {
-                                "type": "string"
+                                "type": "string",
+                                "x-max-bytes": 80
                               },
                               "price": {
+                                "maximum": 10000000,
+                                "minimum": 1,
                                 "type": "integer"
                               },
                               "slug": {
-                                "type": "string"
+                                "type": "string",
+                                "x-max-bytes": 80
                               },
                               "stock": {
+                                "maximum": 10000,
+                                "minimum": 0,
                                 "type": "integer"
                               }
                             },
@@ -99,6 +126,16 @@
               }
             },
             "description": "Success"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request failed"
           }
         }
       },
@@ -111,9 +148,12 @@
               "schema": {
                 "properties": {
                   "id": {
+                    "minimum": 1,
                     "type": "integer"
                   },
                   "quantity": {
+                    "maximum": 25,
+                    "minimum": 0,
                     "type": "integer"
                   }
                 },
@@ -142,27 +182,37 @@
                           "product": {
                             "properties": {
                               "category": {
-                                "type": "string"
+                                "type": "string",
+                                "x-max-bytes": 40
                               },
                               "description": {
-                                "type": "string"
+                                "type": "string",
+                                "x-max-bytes": 900
                               },
                               "id": {
                                 "type": "integer"
                               },
                               "image": {
+                                "maximum": 5,
+                                "minimum": 0,
                                 "type": "integer"
                               },
                               "name": {
-                                "type": "string"
+                                "type": "string",
+                                "x-max-bytes": 80
                               },
                               "price": {
+                                "maximum": 10000000,
+                                "minimum": 1,
                                 "type": "integer"
                               },
                               "slug": {
-                                "type": "string"
+                                "type": "string",
+                                "x-max-bytes": 80
                               },
                               "stock": {
+                                "maximum": 10000,
+                                "minimum": 0,
                                 "type": "integer"
                               }
                             },
@@ -204,6 +254,16 @@
               }
             },
             "description": "Success"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request failed"
           }
         }
       }
@@ -252,6 +312,16 @@
               }
             },
             "description": "Success"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request failed"
           }
         },
         "security": [
@@ -273,7 +343,8 @@
               "schema": {
                 "properties": {
                   "key": {
-                    "type": "string"
+                    "type": "string",
+                    "x-max-bytes": 64
                   }
                 },
                 "required": [
@@ -322,6 +393,16 @@
               }
             },
             "description": "Success"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request failed"
           }
         },
         "security": [
@@ -350,7 +431,8 @@
             "in": "query",
             "name": "q",
             "schema": {
-              "type": "string"
+              "type": "string",
+              "x-max-bytes": 100
             }
           }
         ],
@@ -362,27 +444,37 @@
                   "items": {
                     "properties": {
                       "category": {
-                        "type": "string"
+                        "type": "string",
+                        "x-max-bytes": 40
                       },
                       "description": {
-                        "type": "string"
+                        "type": "string",
+                        "x-max-bytes": 900
                       },
                       "id": {
                         "type": "integer"
                       },
                       "image": {
+                        "maximum": 5,
+                        "minimum": 0,
                         "type": "integer"
                       },
                       "name": {
-                        "type": "string"
+                        "type": "string",
+                        "x-max-bytes": 80
                       },
                       "price": {
+                        "maximum": 10000000,
+                        "minimum": 1,
                         "type": "integer"
                       },
                       "slug": {
-                        "type": "string"
+                        "type": "string",
+                        "x-max-bytes": 80
                       },
                       "stock": {
+                        "maximum": 10000,
+                        "minimum": 0,
                         "type": "integer"
                       }
                     },
@@ -403,6 +495,16 @@
               }
             },
             "description": "Success"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request failed"
           }
         }
       },
@@ -415,27 +517,37 @@
               "schema": {
                 "properties": {
                   "category": {
-                    "type": "string"
+                    "type": "string",
+                    "x-max-bytes": 40
                   },
                   "description": {
-                    "type": "string"
+                    "type": "string",
+                    "x-max-bytes": 900
                   },
                   "id": {
                     "type": "integer"
                   },
                   "image": {
+                    "maximum": 5,
+                    "minimum": 0,
                     "type": "integer"
                   },
                   "name": {
-                    "type": "string"
+                    "type": "string",
+                    "x-max-bytes": 80
                   },
                   "price": {
+                    "maximum": 10000000,
+                    "minimum": 1,
                     "type": "integer"
                   },
                   "slug": {
-                    "type": "string"
+                    "type": "string",
+                    "x-max-bytes": 80
                   },
                   "stock": {
+                    "maximum": 10000,
+                    "minimum": 0,
                     "type": "integer"
                   }
                 },
@@ -462,27 +574,37 @@
                 "schema": {
                   "properties": {
                     "category": {
-                      "type": "string"
+                      "type": "string",
+                      "x-max-bytes": 40
                     },
                     "description": {
-                      "type": "string"
+                      "type": "string",
+                      "x-max-bytes": 900
                     },
                     "id": {
                       "type": "integer"
                     },
                     "image": {
+                      "maximum": 5,
+                      "minimum": 0,
                       "type": "integer"
                     },
                     "name": {
-                      "type": "string"
+                      "type": "string",
+                      "x-max-bytes": 80
                     },
                     "price": {
+                      "maximum": 10000000,
+                      "minimum": 1,
                       "type": "integer"
                     },
                     "slug": {
-                      "type": "string"
+                      "type": "string",
+                      "x-max-bytes": 80
                     },
                     "stock": {
+                      "maximum": 10000,
+                      "minimum": 0,
                       "type": "integer"
                     }
                   },
@@ -501,6 +623,16 @@
               }
             },
             "description": "Success"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request failed"
           }
         },
         "security": [
@@ -538,6 +670,16 @@
               }
             },
             "description": "Success"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request failed"
           }
         },
         "security": [
@@ -569,27 +711,37 @@
                 "schema": {
                   "properties": {
                     "category": {
-                      "type": "string"
+                      "type": "string",
+                      "x-max-bytes": 40
                     },
                     "description": {
-                      "type": "string"
+                      "type": "string",
+                      "x-max-bytes": 900
                     },
                     "id": {
                       "type": "integer"
                     },
                     "image": {
+                      "maximum": 5,
+                      "minimum": 0,
                       "type": "integer"
                     },
                     "name": {
-                      "type": "string"
+                      "type": "string",
+                      "x-max-bytes": 80
                     },
                     "price": {
+                      "maximum": 10000000,
+                      "minimum": 1,
                       "type": "integer"
                     },
                     "slug": {
-                      "type": "string"
+                      "type": "string",
+                      "x-max-bytes": 80
                     },
                     "stock": {
+                      "maximum": 10000,
+                      "minimum": 0,
                       "type": "integer"
                     }
                   },
@@ -608,6 +760,16 @@
               }
             },
             "description": "Success"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request failed"
           }
         }
       },
@@ -629,40 +791,40 @@
               "schema": {
                 "properties": {
                   "category": {
-                    "type": "string"
+                    "type": "string",
+                    "x-max-bytes": 40
                   },
                   "description": {
-                    "type": "string"
+                    "type": "string",
+                    "x-max-bytes": 900
                   },
                   "id": {
                     "type": "integer"
                   },
                   "image": {
+                    "maximum": 5,
+                    "minimum": 0,
                     "type": "integer"
                   },
                   "name": {
-                    "type": "string"
+                    "type": "string",
+                    "x-max-bytes": 80
                   },
                   "price": {
+                    "maximum": 10000000,
+                    "minimum": 1,
                     "type": "integer"
                   },
                   "slug": {
-                    "type": "string"
+                    "type": "string",
+                    "x-max-bytes": 80
                   },
                   "stock": {
+                    "maximum": 10000,
+                    "minimum": 0,
                     "type": "integer"
                   }
                 },
-                "required": [
-                  "id",
-                  "name",
-                  "slug",
-                  "category",
-                  "description",
-                  "price",
-                  "stock",
-                  "image"
-                ],
                 "type": "object"
               }
             }
@@ -676,27 +838,37 @@
                 "schema": {
                   "properties": {
                     "category": {
-                      "type": "string"
+                      "type": "string",
+                      "x-max-bytes": 40
                     },
                     "description": {
-                      "type": "string"
+                      "type": "string",
+                      "x-max-bytes": 900
                     },
                     "id": {
                       "type": "integer"
                     },
                     "image": {
+                      "maximum": 5,
+                      "minimum": 0,
                       "type": "integer"
                     },
                     "name": {
-                      "type": "string"
+                      "type": "string",
+                      "x-max-bytes": 80
                     },
                     "price": {
+                      "maximum": 10000000,
+                      "minimum": 1,
                       "type": "integer"
                     },
                     "slug": {
-                      "type": "string"
+                      "type": "string",
+                      "x-max-bytes": 80
                     },
                     "stock": {
+                      "maximum": 10000,
+                      "minimum": 0,
                       "type": "integer"
                     }
                   },
@@ -715,6 +887,16 @@
               }
             },
             "description": "Success"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request failed"
           }
         },
         "security": [
@@ -749,27 +931,37 @@
                   "items": {
                     "properties": {
                       "category": {
-                        "type": "string"
+                        "type": "string",
+                        "x-max-bytes": 40
                       },
                       "description": {
-                        "type": "string"
+                        "type": "string",
+                        "x-max-bytes": 900
                       },
                       "id": {
                         "type": "integer"
                       },
                       "image": {
+                        "maximum": 5,
+                        "minimum": 0,
                         "type": "integer"
                       },
                       "name": {
-                        "type": "string"
+                        "type": "string",
+                        "x-max-bytes": 80
                       },
                       "price": {
+                        "maximum": 10000000,
+                        "minimum": 1,
                         "type": "integer"
                       },
                       "slug": {
-                        "type": "string"
+                        "type": "string",
+                        "x-max-bytes": 80
                       },
                       "stock": {
+                        "maximum": 10000,
+                        "minimum": 0,
                         "type": "integer"
                       }
                     },
@@ -790,6 +982,16 @@
               }
             },
             "description": "Success"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request failed"
           }
         }
       }
@@ -820,6 +1022,16 @@
               }
             },
             "description": "Success"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request failed"
           }
         }
       },
@@ -837,6 +1049,16 @@
               }
             },
             "description": "Success"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request failed"
           }
         }
       },
@@ -849,10 +1071,12 @@
               "schema": {
                 "properties": {
                   "email": {
-                    "type": "string"
+                    "type": "string",
+                    "x-max-bytes": 150
                   },
                   "password": {
-                    "type": "string"
+                    "type": "string",
+                    "x-max-bytes": 72
                   }
                 },
                 "required": [
@@ -887,6 +1111,16 @@
               }
             },
             "description": "Success"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request failed"
           }
         }
       }

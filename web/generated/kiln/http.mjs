@@ -5,7 +5,7 @@ import { extname } from "node:path";
 import { createElement as h, Fragment } from "react";
 import { renderToPipeableStream } from "react-dom/server";
 import { match } from "./router.mjs";
-import { Navigation, requests } from "./request";
+import { Navigation, requests, attachSignal } from "./request";
 
 const origin = new URL(process.env.API_ORIGIN || "http://127.0.0.1:8080");
 if (!["http:", "https:"].includes(origin.protocol))
@@ -26,7 +26,7 @@ const mime = {
 };
 
 function fail(res, status, location) {
-  if (res.destroyed) return;
+  if (res.destroyed || res.writableEnded) return;
   if (res.headersSent) return res.destroy();
   if (location) res.setHeader("Location", location);
   res.writeHead(status, { "Content-Type": "text/plain; charset=utf-8" });
@@ -80,6 +80,11 @@ export function serve(table, modules, files, hasClient) {
   const styles = [...assets.keys()].filter(
     (k) => k.startsWith("/_kiln/") && k.endsWith(".css"),
   );
+  const renderMs = Number(process.env.KILN_RENDER_TIMEOUT_MS || 30000);
+  if (!Number.isSafeInteger(renderMs) || renderMs < 1 || renderMs > 2147483647)
+    throw Error(
+      "KILN_RENDER_TIMEOUT_MS must be a positive integer up to 2147483647",
+    );
   async function handle(req, res) {
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Cache-Control", "private, no-store");
@@ -114,6 +119,21 @@ export function serve(table, modules, files, hasClient) {
       ...route.layouts.map((l) => modules[l].metadata),
       page.metadata,
     );
+    const controller = new AbortController();
+    attachSignal(req, controller.signal);
+    let stream;
+    const timeout = setTimeout(() => {
+      controller.abort();
+      if (!res.headersSent) fail(res, 504);
+      stream?.abort();
+    }, renderMs);
+    res.once("close", () => {
+      clearTimeout(timeout);
+      if (!res.writableFinished) {
+        controller.abort();
+        stream?.abort();
+      }
+    });
     let content;
     if (req.method === "POST") {
       if (typeof page.action !== "function") return fail(res, 405);
@@ -160,9 +180,9 @@ export function serve(table, modules, files, hasClient) {
     for (const name of route.layouts.slice().reverse())
       tree = h(modules[name].default, props, tree);
     if (!route.layouts.length) tree = h("html", null, h("body", null, tree));
-    if (res.destroyed) return;
+    if (res.destroyed || res.writableEnded || controller.signal.aborted) return;
     let failed = false;
-    const stream = renderToPipeableStream(tree, {
+    stream = renderToPipeableStream(tree, {
       bootstrapModules: hasClient ? ["/_kiln/client.js"] : [],
       onShellReady() {
         res.writeHead(failed ? 500 : 200, {
@@ -170,23 +190,21 @@ export function serve(table, modules, files, hasClient) {
         });
         stream.pipe(res);
       },
-      onShellError() {
+      onShellError(e) {
+        if (e instanceof Navigation) return fail(res, e.status, e.location);
         fail(res, 500);
       },
       onError(e) {
+        if (e instanceof Navigation || controller.signal.aborted) return;
         failed = true;
         console.error("Kiln SSR:", e);
       },
-    });
-    const timeout = setTimeout(() => stream.abort(), 30000);
-    res.once("close", () => {
-      clearTimeout(timeout);
-      if (!res.writableFinished) stream.abort();
     });
   }
   const server = createServer((req, res) =>
     requests.run(req, () =>
       handle(req, res).catch((e) => {
+        if (res.destroyed || res.writableEnded) return;
         if (e instanceof Navigation) return fail(res, e.status, e.location);
         if (e instanceof URIError) return fail(res, 400);
         console.error("Kiln request:", e);

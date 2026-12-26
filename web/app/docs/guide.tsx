@@ -8,7 +8,7 @@ function href(slug: string) {
 const anchor = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
 
 export function renderGuide({
-  slug = "",
+  slug = "quickstart",
   query = "",
 }: {
   slug?: string;
@@ -97,6 +97,13 @@ export function renderGuide({
           <>
             <h1>{chapter.title}</h1>
             <p className="kg-intro">{chapter.summary}</p>
+            {slug === "quickstart" && (
+              <div className="kg-jump" aria-label="Quickstart sections">
+                <a href="#start-a-new-app">New app</a>
+                <a href="#add-a-database-backed-route">Full stack</a>
+                <a href="#run-the-example-instead">Storefront</a>
+              </div>
+            )}
             {chapter.sections.map((s) => (
               <section key={s.title} id={anchor(s.title)}>
                 <h2>

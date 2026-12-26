@@ -1,5 +1,5 @@
 "use client";
-import { api } from "@/generated/api";
+import { api, ApiError } from "@/generated/api";
 import { useState, useEffect } from "react";
 export type Piece = Awaited<ReturnType<typeof api.productsShow>>;
 type Bag = Awaited<ReturnType<typeof api.cartIndex>>;
@@ -126,7 +126,7 @@ export function Cart() {
     }
   }
   async function checkout() {
-    if (!bag) return;
+    if (!bag || busy) return;
     toggle(true);
     try {
       const user = await api.sessionIndex();
@@ -137,7 +137,16 @@ export function Cart() {
       const receipt = await api.ordersCreate({ key: bag.key });
       location.assign("/account?placed=" + receipt.id);
     } catch (e) {
-      say(String(e));
+      if (e instanceof ApiError && e.status === 409) {
+        try {
+          set(await api.cartIndex());
+          say(
+            "Your bag changed. Review the updated prices and quantities before placing your order.",
+          );
+        } catch {
+          say("Refresh the page to review your bag.");
+        }
+      } else say(String(e));
       toggle(false);
     }
   }
@@ -146,7 +155,13 @@ export function Cart() {
       <h1>Your bag</h1>
       {error && <p role="alert">{error}</p>}
       {!bag ? (
-        "Loading…"
+        error ? (
+          <button className="button" onClick={() => location.reload()}>
+            Try again
+          </button>
+        ) : (
+          "Loading…"
+        )
       ) : bag.lines.length === 0 ? (
         <p>
           Your bag is empty. <a href="/#collection">Explore the collection →</a>
@@ -158,18 +173,25 @@ export function Cart() {
               <Photo p={p} />
               <div>
                 <h3>{p.name}</h3>
+                {q > p.stock && (
+                  <p role="alert">
+                    {p.stock === 0
+                      ? "Unavailable. Remove this piece to continue."
+                      : "Only " + p.stock + " available."}
+                  </p>
+                )}
                 <div className="qty">
                   <button
                     disabled={busy}
-                    aria-label="Decrease"
-                    onClick={() => change(p.id, q - 1)}
+                    aria-label={"Decrease " + p.name}
+                    onClick={() => change(p.id, Math.min(q - 1, p.stock))}
                   >
                     −
                   </button>
                   {q}
                   <button
-                    disabled={busy}
-                    aria-label="Increase"
+                    disabled={busy || q >= Math.min(25, p.stock)}
+                    aria-label={"Increase " + p.name}
                     onClick={() => change(p.id, q + 1)}
                   >
                     +
@@ -184,7 +206,13 @@ export function Cart() {
             <h3>{price(bag.total)}</h3>
           </div>
           <p>Demo checkout · No charge or shipment.</p>
-          <button className="button" onClick={checkout} disabled={busy}>
+          <button
+            className="button"
+            onClick={checkout}
+            disabled={
+              busy || bag.lines.some((l) => l.quantity > l.product.stock)
+            }
+          >
             Place demo order →
           </button>
         </>
@@ -251,4 +279,45 @@ export function Logout() {
       Sign out ↗
     </button>
   );
+}
+
+export function OrderStatus({
+  id,
+  confirmed,
+}: {
+  id: number;
+  confirmed: boolean;
+}) {
+  const [status, setStatus] = useState(confirmed ? "Confirmed" : "Processing");
+  useEffect(() => {
+    if (confirmed) return;
+    let stopped = false,
+      tries = 0,
+      timer: ReturnType<typeof setTimeout>;
+    async function poll() {
+      if (stopped) return;
+      try {
+        const orders = await api.ordersIndex();
+        if (stopped) return;
+        if (orders.some((o) => o.id === id && o.confirmed)) {
+          setStatus("Confirmed");
+          return;
+        }
+      } catch {
+        /* Retry brief connection failures. */
+      }
+      if (stopped) return;
+      if (++tries >= 8) {
+        setStatus("Processing. Refresh to check again.");
+        return;
+      }
+      timer = setTimeout(poll, Math.min(5000, 500 * 2 ** tries));
+    }
+    timer = setTimeout(poll, 500);
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
+  }, [id, confirmed]);
+  return <small role="status">{status}</small>;
 }

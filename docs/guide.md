@@ -1,8 +1,8 @@
 # Kiln guide
 
-Read this guide at /docs in the running example, or use the chapters below.
+[Quickstart](quickstart.md) · [Open the local documentation](http://127.0.0.1:3000/docs)
 
-## Getting started
+## Book catalog
 
 Kiln builds web applications with Go and React. Start with a small book catalog to see how a page, a database table and an API fit together.
 
@@ -10,7 +10,7 @@ Kiln builds web applications with Go and React. Start with a small book catalog 
 
 You need Go 1.25.6 or later, Node.js 24 with npm, and Docker with Compose. Start Docker, then run these commands in a terminal on macOS or Linux.
 
-```
+```sh
 go install github.com/tyharg/kiln/cmd/kiln@latest
 export PATH="$(go env GOPATH)/bin:$PATH"
 kiln version
@@ -20,9 +20,9 @@ If your terminal cannot find kiln, add the export line to your shell profile and
 
 ### Build a catalog
 
-Create a project named library. The generator will create a Book model, a service, an API controller and an editable page. Use integer cents so a price of 1299 means $12.99.
+If you completed the optional book step in the quickstart, skip this section. Otherwise, from a fresh project directory, generate the Book model, service, controller and page. Prices use integer cents.
 
-```
+```sh
 kiln new library
 cd library
 kiln generate resource Book title:string cents:integer
@@ -36,7 +36,7 @@ Open http://127.0.0.1:3000/books. An empty list is expected. Anyone can read the
 
 Leave the development process running. Open a second terminal in the library folder to list the API routes and read your empty catalog.
 
-```
+```sh
 kiln routes
 curl http://127.0.0.1:3000/api/v1/books
 ```
@@ -51,7 +51,7 @@ A page is a React component in a folder. Kiln turns the folder name into a URL a
 
 Create web/app/about/page.tsx and paste this component into it. Refresh /about after the development server rebuilds.
 
-```
+```tsx
 export default function About() {
   return <main><h1>About our library</h1></main>
 }
@@ -63,7 +63,7 @@ Use web/app/layout.tsx for the shared document, navigation and footer. Nested la
 
 A folder in square brackets captures part of the path. Put this example in web/app/authors/[name]/page.tsx, then visit /authors/Ada.
 
-```
+```tsx
 type Props = { params: { name: string } }
 
 export default function Author({ params }: Props) {
@@ -77,7 +77,7 @@ A literal folder such as authors/new takes priority over [name]. A final [...par
 
 Import notFound or redirect from @/generated/kiln/request. Call them in the page before returning the JSX so Kiln can choose the response status.
 
-```
+```tsx
 import { notFound, redirect } from "@/generated/kiln/request"
 
 if (!book) notFound()
@@ -94,7 +94,7 @@ Kiln sends HTML first. It adds JavaScript to the parts of the page that handle c
 
 The generated Book controller gives you a typed client. Try this in web/app/reading/page.tsx after creating the catalog.
 
-```
+```tsx
 import { publicApi } from "@/generated/server"
 
 export default async function Reading() {
@@ -111,7 +111,7 @@ Use publicApi for anonymous data. Call await serverApi() inside the current requ
 
 Put this component in web/app/counter.tsx. Import it into a page and render <Counter />. Kiln hydrates the button by connecting the server HTML to React’s event handlers.
 
-```
+```tsx
 "use client"
 import { useState } from "react"
 
@@ -127,7 +127,7 @@ Pass plain JSON data to client components. Use the api export from @/generated/a
 
 Await the data needed for the page title and status first. Put a slow async child inside Suspense. React can send the fallback while the child waits.
 
-```
+```tsx
 import { Suspense } from "react"
 
 <Suspense fallback={<p>Finding related books…</p>}>
@@ -135,7 +135,7 @@ import { Suspense } from "react"
 </Suspense>
 ```
 
-A failure after streaming starts cannot change the HTTP status. Handle optional sections locally and keep the rest of the page usable.
+A failure after streaming starts cannot change the HTTP status. Handle optional sections locally and keep the rest of the page usable. The default 30-second render budget starts before the page loads data. Set KILN_RENDER_TIMEOUT_MS to adjust it.
 
 ## Controllers and services
 
@@ -145,7 +145,7 @@ A controller translates an HTTP request into a method call. A service holds the 
 
 In the library project, create app/services/greeting_service.go. The file name tells Kiln which type to construct.
 
-```
+```go
 package services
 
 type Greeting struct{}
@@ -159,7 +159,7 @@ func (*Greeting) Text() string {
 
 Create app/controllers/welcome_controller.go. Kiln fills the exported Greeting field when it builds the server. If you chose a different project name, adjust the module import.
 
-```
+```go
 package controllers
 
 import (
@@ -182,7 +182,7 @@ func (c *WelcomeController) Index(
 
 Run these commands from the project root while kiln dev is running. The response should be the welcome message.
 
-```
+```sh
 kiln fmt
 kiln services
 kiln routes
@@ -190,6 +190,16 @@ curl http://127.0.0.1:3000/api/v1/welcome
 ```
 
 Index reads a collection. Show reads one item. Create, Update and Delete handle writes. Keep request-specific data in the method arguments because services are shared.
+
+### Update one field
+
+Generated resource updates accept only the fields you want to change. The server leaves every omitted field alone. Zero, false and an empty string are explicit values. Null is invalid for a non-null field.
+
+```tsx
+await api.booksUpdate(12, { cents: 0 })
+```
+
+This example makes book 12 free and keeps its title. An administrator must be signed in. For custom inputs, use kiln.Field[int] and call Get() to read the value and whether the field was sent.
 
 ## Databases and migrations
 
@@ -199,7 +209,7 @@ Use PostgreSQL for records that must change together. Redis holds short-lived da
 
 Edit an Ent schema in ent/schema. Regenerate the typed Go client, inspect your changes, then apply the migration.
 
-```
+```sh
 kiln db generate
 kiln db migrate
 kiln models
@@ -211,7 +221,7 @@ For custom SQL, add a new numbered file under db/migrations. Kiln records the fi
 
 Set DATABASE_URL and REDIS_URL in the ignored .env file at the project root to use your own development services. With both set, setup skips Docker Compose. Keep development and production data separate.
 
-```
+```sh
 kiln setup
 kiln db seed
 ```
@@ -222,7 +232,7 @@ The seed command needs a services.Seed function. Loam includes one. A new projec
 
 For a local MongoDB service, run these commands from your project. With an external database, set MONGODB_URI and MONGO_DATABASE instead.
 
-```
+```sh
 kiln add mongodb
 kiln setup
 ```
@@ -237,7 +247,7 @@ Authentication identifies a visitor. A policy decides whether that visitor can c
 
 Put a policy comment directly above a controller method. Run kiln sync after changing it. The user policy requires a signed-in identity. The admin policy also checks the role.
 
-```
+```go
 // Policy: user
 func (c *WelcomeController) Index(
     ctx *kiln.Context, _ kiln.Empty,
@@ -252,7 +262,7 @@ An anonymous request receives 401. A signed-in visitor without the required perm
 
 After verifying the password, a login controller can store the account ID and role in Redis. Read the role from a trusted account record.
 
-```
+```go
 err := ctx.Login(kiln.Identity{ID: accountID, Role: role})
 ```
 
@@ -262,7 +272,7 @@ The browser receives an HTTP-only cookie. A session lasts 24 hours. Call ctx.Log
 
 For a private order history, take the owner from ctx.User.ID and use it in the database query. Never rely on an email or owner ID supplied by the browser.
 
-```
+```go
 return c.Orders.History(ctx, ctx.User.ID)
 ```
 
@@ -276,11 +286,11 @@ Use a job when work can finish after the response. A bookstore might save an ord
 
 Inside the same SQL transaction that writes the order, call Emit after the business writes succeed. Return its error to the transaction wrapper.
 
-```
+```go
 return kiln.Emit(ctx, tx, "order.placed", orderID)
 ```
 
-A rollback removes both the order and its pending event. After commit, a worker publishes the event ID through Redis and reads the payload from PostgreSQL.
+A rollback removes both the order and its pending event. After commit, a worker publishes the event ID through Redis and reads the payload from PostgreSQL. Each notification includes the current attempt number so a delayed duplicate cannot skip the retry wait.
 
 ### Make retries safe
 
@@ -290,7 +300,7 @@ Register a handler under the same event name in services.Configure. A worker can
 
 kiln dev starts a worker automatically. In production, run the server binary in worker mode as a separate process. Inspect outstanding work with this read-only query.
 
-```
+```sql
 SELECT id, kind, attempts, due, last_error
 FROM kiln_outbox
 WHERE NOT done
@@ -308,7 +318,7 @@ Enable Payload when someone needs to edit text pages without changing applicatio
 
 Start with a free /admin route and no catch-all at the root. Use Node 24.22.3 or later in the 24.x line. Generate two independent secrets once in your project root.
 
-```
+```sh
 umask 077
 echo "PAYLOAD_SECRET=$(openssl rand -hex 32)" >> .env
 echo "PAYLOAD_EDITOR_TOKEN=$(openssl rand -hex 32)" >> .env
@@ -337,7 +347,7 @@ Kiln runs three processes. Node serves pages, the Go API handles application req
 
 From the project root, generate the clients and check both halves of the application. Use npm install once if the project has no lockfile.
 
-```
+```sh
 kiln sync
 go test -race ./...
 go build -o server ./cmd/server
@@ -352,7 +362,7 @@ Use the same Kiln version for the CLI and your Go module. The web build creates 
 
 Set real database connection variables and KILN_ENV=production in the process environment. Run the migration once. Start the three long-running commands in separate processes.
 
-```
+```sh
 ./server migrate
 ./server serve
 ./server worker
@@ -365,7 +375,7 @@ The web process defaults to 127.0.0.1:3000. The API defaults to 127.0.0.1:8080. 
 
 Generate the Terraform templates for your provider. Review networking, identity, database access, secrets and remote state before planning a deployment.
 
-```
+```sh
 kiln infra init aws
 # Or choose Azure
 kiln infra init azure
@@ -381,19 +391,19 @@ Start with the smallest check that separates a build problem, a routing mistake 
 
 Check the Go process directly, then make the same catalog request through the web server.
 
-```
+```sh
 curl -i http://127.0.0.1:8080/healthz
 curl -i http://127.0.0.1:8080/readyz
 curl -i http://127.0.0.1:3000/api/v1/books
 ```
 
-A 503 from readiness means a configured database did not respond in time. A 502 through the web server points to API_ORIGIN or the upstream process.
+A 503 from readiness means a configured database did not respond in time. A 502 through the web server points to API_ORIGIN or the upstream process. A 504 before the page loads means the render budget expired. Check slow upstream requests.
 
 ### A route is missing
 
 Run kiln routes for the Go API. For a web page, check that its file ends in page.tsx and that the URL follows its folders. Rebuild after adding a route to a production app.
 
-```
+```sh
 kiln routes
 kiln sync
 npm --prefix web run build

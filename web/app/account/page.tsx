@@ -1,6 +1,6 @@
 import { price } from "../price";
 import { serverApi } from "@/generated/server";
-import { Login, Logout } from "../shop";
+import { Login, Logout, OrderStatus } from "../shop";
 export default async function Account({
   searchParams,
 }: {
@@ -41,7 +41,11 @@ export default async function Account({
             <strong>{price(r.total)}</strong>
           </div>
           <p>{r.items.join(", ")}</p>
-          <small>{r.confirmed ? "Confirmed" : "Processing"}</small>
+          {!r.confirmed && String(r.id) === query.placed ? (
+            <OrderStatus id={r.id} confirmed={r.confirmed} />
+          ) : (
+            <small>{r.confirmed ? "Confirmed" : "Processing"}</small>
+          )}
         </section>
       ))}
     </main>

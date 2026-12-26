@@ -18,12 +18,18 @@ test(
       dir + "/app/[slug]/page.tsx",
       `
     import {Suspense} from "react"
-    import {request} from "../../generated/kiln/request"
+    import {request,notFound,requestSignal} from "../../generated/kiln/request"
     async function Later(){
       await new Promise(done=>setTimeout(done,300))
       return <p>delayed-{request().headers["x-user"]}</p>
     }
-    export default function Page({params}){
+    function Missing(){notFound()}
+    export default async function Page({params}){
+      if(params.slug==="missing")return <Missing/>
+      if(params.slug==="wait"){
+        await new Promise(done=>requestSignal().addEventListener("abort",done))
+        return <p>too late</p>
+      }
       return <main>{params.slug}<Suspense fallback={<b>waiting</b>}><Later/></Suspense></main>
     }`,
     );
@@ -35,7 +41,12 @@ test(
     build();
     const child = spawn(process.execPath, [".kiln/server.mjs"], {
       cwd: dir,
-      env: { ...process.env, PORT: "0", KILN_HOST: "127.0.0.1" },
+      env: {
+        ...process.env,
+        PORT: "0",
+        KILN_RENDER_TIMEOUT_MS: "1400",
+        KILN_HOST: "127.0.0.1",
+      },
     });
     t.after(() => child.kill());
     const [line] = await once(child.stdout, "data");
@@ -62,9 +73,12 @@ test(
       }),
     );
     assert.equal((await fetch(url + "/missing/path")).status, 404);
+    assert.equal((await fetch(url + "/missing")).status, 404);
+    assert.equal((await fetch(url + "/wait")).status, 504);
+    assert.equal((await fetch(url + "/_kiln/server.mjs")).status, 404);
     writeFileSync(
       dir + "/app/private.tsx",
-      '"use client"; import {request} from "../generated/kiln/request"; export function Leak(){return request().url}',
+      '"use client"; import {request,notFound,requestSignal} from "../generated/kiln/request"; export function Leak(){return request().url}',
     );
     assert.throws(build, /Server module imported/);
   },

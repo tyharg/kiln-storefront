@@ -3,14 +3,20 @@ package services
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/base64"
+	entsql "entgo.io/ent/dialect/sql"
 	"errors"
+	"fmt"
 	"github.com/redis/go-redis/v9"
 	"github.com/tyharg/kiln"
 	"github.com/tyharg/kiln-storefront/ent"
 	"github.com/tyharg/kiln-storefront/ent/product"
 	"github.com/tyharg/kiln-storefront/ent/purchase"
+	"log/slog"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -55,6 +61,9 @@ func (s *Orders) History(ctx context.Context, user string) ([]Receipt, error) {
 	return out, e
 }
 func (s *Orders) Bag(ctx context.Context, key string) (Cart, error) {
+	return s.readBag(ctx, key, s.DB)
+}
+func (s *Orders) readBag(ctx context.Context, key string, client *ent.Client) (Cart, error) {
 	data, e := s.App.Redis.HGetAll(ctx, "bag:"+key).Result()
 	c := Cart{Lines: []Line{}, Key: data["revision"]}
 	if e != nil {
@@ -70,17 +79,27 @@ func (s *Orders) Bag(ctx context.Context, key string) (Cart, error) {
 	if len(ids) == 0 {
 		return c, nil
 	}
-	rows, e := s.DB.Product.Query().Where(product.IDIn(ids...)).Order(product.ByID()).All(ctx)
+	rows, e := client.Product.Query().Where(product.IDIn(ids...)).Order(product.ByID()).All(ctx)
+	if e != nil {
+		return c, e
+	}
+	// Bind the review key to the prices actually shown, in stable product order.
+	quote := sha256.New()
 	for _, p := range rows {
 		v, _ := piece(p, nil)
 		if !p.Active {
 			v.Stock = 0
 		}
 		q, _ := strconv.Atoi(data[strconv.Itoa(v.ID)])
+		if q < 1 || q > 25 {
+			return Cart{}, kiln.Fail(409, "Invalid cart quantity")
+		}
+		fmt.Fprintf(quote, "%d:%d:%d;", v.ID, q, v.Price)
 		c.Lines = append(c.Lines, Line{v, q})
 		c.Total += q * v.Price
 	}
-	return c, e
+	c.Key += "." + base64.RawURLEncoding.EncodeToString(quote.Sum(nil)[:24])
+	return c, nil
 }
 func (s *Orders) Change(ctx context.Context, key string, in Change) (Cart, error) {
 	id := strconv.Itoa(in.ID)
@@ -122,7 +141,9 @@ func (s *Orders) Place(ctx context.Context, user, key string) (Receipt, error) {
 		if !errors.Is(e, sql.ErrNoRows) {
 			return e
 		}
-		bag, e := s.Bag(ctx, user)
+		// The transaction owns the connection. The Ent query must borrow it.
+		driver := entsql.NewDriver("postgres", entsql.Conn{ExecQuerier: tx})
+		bag, e := s.readBag(ctx, user, ent.NewClient(ent.Driver(driver)))
 		if e != nil {
 			return e
 		}
@@ -149,7 +170,10 @@ func (s *Orders) Place(ctx context.Context, user, key string) (Receipt, error) {
 		return kiln.Emit(ctx, tx, "order.placed", result.ID)
 	})
 	if err == nil {
-		s.App.Redis.Eval(ctx, `if redis.call("HGET",KEYS[1],"revision")==ARGV[1] then return redis.call("DEL",KEYS[1]) end return 0`, []string{"bag:" + user}, key)
+		revision, _, _ := strings.Cut(key, ".")
+		if e := s.App.Redis.Eval(ctx, `if redis.call("HGET",KEYS[1],"revision")==ARGV[1] then return redis.call("DEL",KEYS[1]) end return 0`, []string{"bag:" + user}, revision).Err(); e != nil {
+			slog.Warn("cart cleanup failed", "order", result.ID, "error", e)
+		}
 	}
 	result.Items = []string{}
 	return result, err

@@ -1,13 +1,13 @@
 # Running Loam
 
-[Kiln guide](guide.md) · [Local documentation](http://127.0.0.1:3000/docs)
+[Quickstart](quickstart.md) · [Kiln guide](guide.md) · [Local documentation](http://127.0.0.1:3000/docs)
 
 ## Run locally
 
 Requires Go 1.25.6+, Node 24.x with npm, and Docker with Compose. Alternatively provide your own PostgreSQL, Redis, and MongoDB connections.
 
 ```sh
-go install github.com/tyharg/kiln/cmd/kiln@v0.2.0
+go install github.com/tyharg/kiln/cmd/kiln@v0.2.1
 export PATH="$(go env GOPATH)/bin:$PATH"
 git clone https://github.com/tyharg/kiln-storefront.git
 cd kiln-storefront
@@ -35,8 +35,8 @@ The Node entry point is `web/.kiln/server.mjs`. Kiln discovers file routes, rend
 
 1. Kiln streams React HTML for the catalog and product detail pages on its Node server. Recommendations stream through Suspense using an aggregation on MongoDB pairings.
 2. The typed browser client updates a Redis bag. Login rotates the session and merges guest quantities with the signed-in bag. Prices are integer cents.
-3. The orders service validates a cart revision, serializes checkout per account, and conditionally decrements stock in PostgreSQL. Concurrent attempts cannot reserve the last item twice. Repeating a completed request returns the existing receipt.
-4. The transaction stores line items and an order.placed event. A separate worker consumes a Redis Stream and marks the purchase confirmed. Refresh account history to see the new status.
+3. The orders service validates a cart revision and the displayed prices, serializes checkout per account, and conditionally decrements stock in PostgreSQL. Concurrent attempts cannot reserve the last item twice. Repeating a completed request returns the existing receipt.
+4. The transaction stores line items and an order.placed event. A separate worker consumes a Redis Stream and marks the purchase confirmed. The receipt checks for confirmation automatically.
 5. Sign in as admin and open [inventory](http://localhost:3000/studio) to create, edit or archive pieces. Image numbers 0–5 select positions on the contact sheet. The dashboard uses the generated SDK and admin-protected actions.
 
 ## Explore the source

@@ -176,3 +176,17 @@
     font-size: 13px;
   }
 }
+
+.kg-jump {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  font-size: 15px;
+}
+.kg-jump a {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.kg-page .kg-intro:has(+ .kg-jump) {
+  margin-bottom: 16px;
+}

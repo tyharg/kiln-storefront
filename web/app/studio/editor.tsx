@@ -14,8 +14,16 @@ const empty: Piece = {
 };
 export default function Editor({ products }: { products: Piece[] }) {
   const [piece, set] = useState(empty),
-    [error, say] = useState("");
+    [error, say] = useState(""),
+    [saving, setSaving] = useState(false);
+  function select(next: Piece) {
+    say("");
+    set(next);
+  }
   async function save(data: FormData) {
+    if (saving) return;
+    setSaving(true);
+    say("");
     const p = {
       ...piece,
       ...Object.fromEntries(data),
@@ -24,24 +32,43 @@ export default function Editor({ products }: { products: Piece[] }) {
       price: Number(data.get("price")),
     };
     try {
-      if (piece.id) await api.productsUpdate(piece.id, p);
-      else await api.productsCreate(p);
+      if (piece.id) {
+        const changes = Object.fromEntries(
+          Object.entries(p).filter(
+            ([k, v]) => k !== "id" && v !== piece[k as keyof Piece],
+          ),
+        );
+        if (!Object.keys(changes).length) {
+          say("No changes to save.");
+          return;
+        }
+        await api.productsUpdate(piece.id, changes);
+      } else await api.productsCreate(p);
       location.reload();
     } catch (e) {
       say(String(e));
+    } finally {
+      setSaving(false);
     }
   }
   return (
     <>
       <div className="filters">
-        <button onClick={() => set(empty)}>+ New</button>
+        <button disabled={saving} onClick={() => select(empty)}>+ New</button>
         {products.map((p) => (
-          <button key={p.id} onClick={() => set(p)}>
+          <button key={p.id} disabled={saving} onClick={() => select(p)}>
             {p.name} ({p.stock})
           </button>
         ))}
       </div>
-      <form key={piece.id} action={save} className="stack">
+      <form
+        key={piece.id}
+        className="stack"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void save(new FormData(event.currentTarget));
+        }}
+      >
         <h2>{piece.id ? "Edit piece" : "Add a piece"}</h2>
         {Object.entries(piece)
           .filter(([k]) => k !== "id")
@@ -60,14 +87,21 @@ export default function Editor({ products }: { products: Piece[] }) {
               />
             </label>
           ))}
-        <button className="button">Save piece</button>
+        <button className="button" disabled={saving}>
+          {saving ? "Saving…" : "Save piece"}
+        </button>
         {!!piece.id && (
           <button
             type="button"
+            disabled={saving}
             onClick={async () => {
               if (confirm("Archive this piece?")) {
-                await api.productsDelete(piece.id);
-                location.reload();
+                try {
+                  await api.productsDelete(piece.id);
+                  location.reload();
+                } catch (e) {
+                  say(String(e));
+                }
               }
             }}
           >

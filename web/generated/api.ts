@@ -2,12 +2,12 @@
 export class ApiError extends Error {
   constructor(public status: number, message: string) { super(message) }
 }
-export function client(base = "", headers: Record<string,string> = {}) {
+export function client(base = "", headers: Record<string,string> = {}, signal?: () => AbortSignal | undefined) {
   async function request<T>(method: string, path: string, input?: object): Promise<T> {
     const read = method === "GET" || method === "DELETE"
     const query = read && input ? "?" + new URLSearchParams(input as Record<string,string>) : ""
     const response = await fetch(base + path + query, {
-      method, cache: "no-store", headers: {"Content-Type":"application/json", ...headers},
+      method, signal:signal?.(), cache: "no-store", headers: {"Content-Type":"application/json", ...headers},
       body: read ? undefined : JSON.stringify(input ?? {})
     })
     if (!response.ok) throw new ApiError(response.status, (await response.json().catch(()=>({}))).detail || response.statusText)
@@ -21,7 +21,7 @@ export function client(base = "", headers: Record<string,string> = {}) {
   productsIndex: (input: { "q"?: string; "category"?: string; } = {}) => request<Array<{ "id": number; "name": string; "slug": string; "category": string; "description": string; "price": number; "stock": number; "image": number; }>>("GET", `/api/v1/products`, input),
   productsShow: (id: string | number) => request<{ "id": number; "name": string; "slug": string; "category": string; "description": string; "price": number; "stock": number; "image": number; }>("GET", `/api/v1/products/${encodeURIComponent(String(id))}`, undefined),
   productsCreate: (input: { "id": number; "name": string; "slug": string; "category": string; "description": string; "price": number; "stock": number; "image": number; }) => request<{ "id": number; "name": string; "slug": string; "category": string; "description": string; "price": number; "stock": number; "image": number; }>("POST", `/api/v1/products`, input),
-  productsUpdate: (id: string | number, input: { "id": number; "name": string; "slug": string; "category": string; "description": string; "price": number; "stock": number; "image": number; }) => request<{ "id": number; "name": string; "slug": string; "category": string; "description": string; "price": number; "stock": number; "image": number; }>("PATCH", `/api/v1/products/${encodeURIComponent(String(id))}`, input),
+  productsUpdate: (id: string | number, input: { "id"?: number; "name"?: string; "slug"?: string; "category"?: string; "description"?: string; "price"?: number; "stock"?: number; "image"?: number; }) => request<{ "id": number; "name": string; "slug": string; "category": string; "description": string; "price": number; "stock": number; "image": number; }>("PATCH", `/api/v1/products/${encodeURIComponent(String(id))}`, input),
   productsDelete: (id: string | number) => request<{ }>("DELETE", `/api/v1/products/${encodeURIComponent(String(id))}`, undefined),
   recommendationsShow: (id: string | number) => request<Array<{ "id": number; "name": string; "slug": string; "category": string; "description": string; "price": number; "stock": number; "image": number; }>>("GET", `/api/v1/recommendations/${encodeURIComponent(String(id))}`, undefined),
   sessionIndex: () => request<{ "id": string; "role": string; }>("GET", `/api/v1/session`, undefined),

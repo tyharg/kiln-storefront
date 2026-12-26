@@ -1,7 +1,44 @@
 [
   {
-    "slug": "",
-    "title": "Getting started",
+    "slug": "quickstart",
+    "title": "Quickstart",
+    "summary": "Create a Kiln app, run it locally and change your first server-rendered page. You can do this with Go and Node.js before setting up a database.",
+    "sections": [
+      {
+        "title": "Install the CLI",
+        "body": "On macOS or Linux, install Go 1.25.6 or later and Node.js 24 with npm. From the directory where you keep projects, run the following commands.",
+        "code": "go install github.com/tyharg/kiln/cmd/kiln@v0.2.1\nexport PATH=\"$(go env GOPATH)/bin:$PATH\"\nkiln version",
+        "note": "The last command should print v0.2.1. Add the export line to your shell profile if you want kiln on your path in future terminals."
+      },
+      {
+        "title": "Start a new app",
+        "body": "Use an unused directory name. The first run installs the web dependencies. This mode skips the Go API, worker and databases.",
+        "code": "kiln new library\ncd library\nkiln dev --web",
+        "note": "Open http://127.0.0.1:3000. You should see “Your application is ready.” If another app is using port 3000, run PORT=3100 kiln dev --web and use port 3100 instead."
+      },
+      {
+        "title": "Change the homepage",
+        "body": "Replace the contents of web/app/page.tsx with this component. Save the file, wait for the rebuild and refresh your browser.",
+        "code": "export default function Home() {\n  return <main><h1>My library</h1></main>\n}",
+        "note": "You should see “My library”. To check the server HTML, run curl http://127.0.0.1:3000/ in a second terminal. The heading is present before any browser JavaScript runs."
+      },
+      {
+        "title": "Add a database-backed route",
+        "body": "This step is optional. Stop the web server with Control-C. Start Docker with Compose, or set DATABASE_URL and REDIS_URL for dedicated development services. Stay in the library folder.",
+        "code": "kiln generate resource Book title:string cents:integer\nkiln db migrate\nkiln dev",
+        "note": "Open /books for the list and /api/v1/books for its JSON. An empty array means the database is connected. The generated write actions require an admin identity. Press Control-C to stop the app and worker."
+      },
+      {
+        "title": "Run the example instead",
+        "body": "From a separate parent directory, with Docker running and the default ports free, clone Loam. Use a fresh development database for the demo seed.",
+        "code": "git clone https://github.com/tyharg/kiln-storefront.git\ncd kiln-storefront\nkiln setup\nkiln db seed\nkiln dev",
+        "note": "Open http://127.0.0.1:3000 and choose a product. The example includes a cart, demo accounts and simulated checkout. The guide stays available at /docs."
+      }
+    ]
+  },
+  {
+    "slug": "catalog",
+    "title": "Book catalog",
     "summary": "Kiln builds web applications with Go and React. Start with a small book catalog to see how a page, a database table and an API fit together.",
     "sections": [
       {
@@ -12,7 +49,7 @@
       },
       {
         "title": "Build a catalog",
-        "body": "Create a project named library. The generator will create a Book model, a service, an API controller and an editable page. Use integer cents so a price of 1299 means $12.99.",
+        "body": "If you completed the optional book step in the quickstart, skip this section. Otherwise, from a fresh project directory, generate the Book model, service, controller and page. Prices use integer cents.",
         "code": "kiln new library\ncd library\nkiln generate resource Book title:string cents:integer\nkiln db migrate\nkiln dev",
         "note": "Open http://127.0.0.1:3000/books. An empty list is expected. Anyone can read the catalog, and the generated write actions require an administrator."
       },
@@ -70,7 +107,7 @@
         "title": "Stream slower sections",
         "body": "Await the data needed for the page title and status first. Put a slow async child inside Suspense. React can send the fallback while the child waits.",
         "code": "import { Suspense } from \"react\"\n\n<Suspense fallback={<p>Finding related books…</p>}>\n  <RelatedBooks />\n</Suspense>",
-        "note": "A failure after streaming starts cannot change the HTTP status. Handle optional sections locally and keep the rest of the page usable."
+        "note": "A failure after streaming starts cannot change the HTTP status. Handle optional sections locally and keep the rest of the page usable. The default 30-second render budget starts before the page loads data. Set KILN_RENDER_TIMEOUT_MS to adjust it."
       }
     ]
   },
@@ -96,6 +133,12 @@
         "body": "Run these commands from the project root while kiln dev is running. The response should be the welcome message.",
         "code": "kiln fmt\nkiln services\nkiln routes\ncurl http://127.0.0.1:3000/api/v1/welcome",
         "note": "Index reads a collection. Show reads one item. Create, Update and Delete handle writes. Keep request-specific data in the method arguments because services are shared."
+      },
+      {
+        "title": "Update one field",
+        "body": "Generated resource updates accept only the fields you want to change. The server leaves every omitted field alone. Zero, false and an empty string are explicit values. Null is invalid for a non-null field.",
+        "code": "await api.booksUpdate(12, { cents: 0 })",
+        "note": "This example makes book 12 free and keeps its title. An administrator must be signed in. For custom inputs, use kiln.Field[int] and call Get() to read the value and whether the field was sent."
       }
     ]
   },
@@ -158,7 +201,7 @@
         "title": "Record the event",
         "body": "Inside the same SQL transaction that writes the order, call Emit after the business writes succeed. Return its error to the transaction wrapper.",
         "code": "return kiln.Emit(ctx, tx, \"order.placed\", orderID)",
-        "note": "A rollback removes both the order and its pending event. After commit, a worker publishes the event ID through Redis and reads the payload from PostgreSQL."
+        "note": "A rollback removes both the order and its pending event. After commit, a worker publishes the event ID through Redis and reads the payload from PostgreSQL. Each notification includes the current attempt number so a delayed duplicate cannot skip the retry wait."
       },
       {
         "title": "Make retries safe",
@@ -233,7 +276,7 @@
         "title": "The browser cannot reach the app",
         "body": "Check the Go process directly, then make the same catalog request through the web server.",
         "code": "curl -i http://127.0.0.1:8080/healthz\ncurl -i http://127.0.0.1:8080/readyz\ncurl -i http://127.0.0.1:3000/api/v1/books",
-        "note": "A 503 from readiness means a configured database did not respond in time. A 502 through the web server points to API_ORIGIN or the upstream process."
+        "note": "A 503 from readiness means a configured database did not respond in time. A 502 through the web server points to API_ORIGIN or the upstream process. A 504 before the page loads means the render budget expired. Check slow upstream requests."
       },
       {
         "title": "A route is missing",

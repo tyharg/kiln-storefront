@@ -33,9 +33,11 @@ try {
   await click("Sign in");
   await click("Place demo order");
   await see("Thank you");
-  await p.waitForTimeout(1400);
-  await p.reload();
-  await see("Confirmed");
+  await p
+    .locator(".order")
+    .first()
+    .getByText("Confirmed", { exact: true })
+    .waitFor();
   await click("Sign out");
   await p.waitForURL(site + "/");
   await p.goto(site + "/account");
@@ -44,9 +46,25 @@ try {
   await click("Sign in");
   await p.getByText("Manage inventory").click();
   await see("Add a piece");
+  await click("Grove Pitcher");
+  await see("Edit piece");
+  const slug = p.getByLabel("slug", { exact: true });
+  const original = await slug.inputValue();
+  await slug.fill("invalid slug");
+  const update = p.waitForRequest((r) => r.method() === "PATCH");
+  await click("Save piece");
+  assert.deepEqual((await update).postDataJSON(), { slug: "invalid slug" });
+  await see("Use lowercase letters");
+  assert.equal(await slug.inputValue(), "invalid slug");
+  await slug.fill(original);
+  await click("Save piece");
+  await see("No changes to save");
+  await click("+ New");
+  await see("Add a piece");
+  assert.equal(await p.getByRole("alert").count(), 0);
   assert.deepEqual(errors, []);
   console.log(
-    "PASS: SSR, mobile, search, recommendations, cart, login, purchase, receipt and admin",
+    "PASS: SSR, mobile, search, recommendations, cart, login, purchase, receipt and admin form recovery",
   );
 } finally {
   await browser.close();

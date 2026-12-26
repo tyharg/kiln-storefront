@@ -25,8 +25,10 @@ type Piece struct {
 	Image       int    `json:"image" validate:"min=0,max=5"`
 }
 
+var validSlug = regexp.MustCompile("^[a-z0-9-]+$")
+
 func (p *Piece) Validate() error {
-	if !regexp.MustCompile(`^[a-z0-9-]+$`).MatchString(p.Slug) {
+	if !validSlug.MatchString(p.Slug) {
 		return kiln.Fail(422, "Use lowercase letters, numbers and hyphens")
 	}
 	return nil
@@ -70,14 +72,70 @@ func (s *Catalog) List(ctx context.Context, in Search) ([]Piece, error) {
 func (s *Catalog) Show(ctx context.Context, slug string) (Piece, error) {
 	return piece(s.DB.Product.Query().Where(product.Active(true), product.Slug(slug)).Only(ctx))
 }
-func (s *Catalog) Save(ctx context.Context, id int, v Piece) (Piece, error) {
-	if id == 0 {
-		return piece(s.DB.Product.Create().SetName(v.Name).SetPrice(v.Price).SetSlug(v.Slug).SetStock(v.Stock).SetImage(v.Image).SetCategory(v.Category).SetDescription(v.Description).Save(ctx))
+
+type ProductPatch struct {
+	ID          kiln.Field[int]    `json:"id"`
+	Name        kiln.Field[string] `json:"name" validate:"required,max=80"`
+	Slug        kiln.Field[string] `json:"slug" validate:"required,max=80"`
+	Category    kiln.Field[string] `json:"category" validate:"required,max=40"`
+	Description kiln.Field[string] `json:"description" validate:"required,max=900"`
+	Price       kiln.Field[int]    `json:"price" validate:"min=1,max=10000000"`
+	Stock       kiln.Field[int]    `json:"stock" validate:"min=0,max=10000"`
+	Image       kiln.Field[int]    `json:"image" validate:"min=0,max=5"`
+}
+
+func (s *Catalog) Create(ctx context.Context, v Piece) (Piece, error) {
+	return piece(s.DB.Product.Create().SetName(v.Name).SetPrice(v.Price).SetSlug(v.Slug).SetStock(v.Stock).SetImage(v.Image).SetCategory(v.Category).SetDescription(v.Description).Save(ctx))
+}
+func (s *Catalog) Update(ctx context.Context, id int, in ProductPatch) (Piece, error) {
+	if supplied, ok := in.ID.Get(); ok && supplied != id {
+		return Piece{}, kiln.Fail(422, "Product ID does not match the URL")
 	}
-	return piece(s.DB.Product.UpdateOneID(id).SetName(v.Name).SetPrice(v.Price).SetSlug(v.Slug).SetStock(v.Stock).SetImage(v.Image).SetCategory(v.Category).SetDescription(v.Description).Save(ctx))
+	if slug, ok := in.Slug.Get(); ok && !validSlug.MatchString(slug) {
+		return Piece{}, kiln.Fail(422, "Use lowercase letters, numbers and hyphens")
+	}
+	q := s.DB.Product.UpdateOneID(id).Where(product.Active(true))
+	changed := false
+	if v, ok := in.Name.Get(); ok {
+		q.SetName(v)
+		changed = true
+	}
+	if v, ok := in.Slug.Get(); ok {
+		q.SetSlug(v)
+		changed = true
+	}
+	if v, ok := in.Category.Get(); ok {
+		q.SetCategory(v)
+		changed = true
+	}
+	if v, ok := in.Description.Get(); ok {
+		q.SetDescription(v)
+		changed = true
+	}
+	if v, ok := in.Price.Get(); ok {
+		q.SetPrice(v)
+		changed = true
+	}
+	if v, ok := in.Stock.Get(); ok {
+		q.SetStock(v)
+		changed = true
+	}
+	if v, ok := in.Image.Get(); ok {
+		q.SetImage(v)
+		changed = true
+	}
+
+	if !changed {
+		return Piece{}, kiln.Fail(422, "Supply at least one product field")
+	}
+	return piece(q.Save(ctx))
 }
 func (s *Catalog) Archive(ctx context.Context, id int) error {
-	return s.DB.Product.UpdateOneID(id).SetActive(false).Exec(ctx)
+	err := s.DB.Product.UpdateOneID(id).Where(product.Active(true)).SetActive(false).Exec(ctx)
+	if ent.IsNotFound(err) {
+		return kiln.Fail(404, "Piece not found")
+	}
+	return err
 }
 
 type Pairing struct {
@@ -94,5 +152,24 @@ func (s *Catalog) Related(ctx context.Context, slug string) ([]Piece, error) {
 	if e != nil || len(rows) == 0 {
 		return []Piece{}, e
 	}
-	return pieces(s.DB.Product.Query().Where(product.Active(true), product.SlugIn(rows[0].Related...)).Order(product.ByID()).All(ctx))
+	related := rows[0].Related
+	if len(related) == 0 {
+		return []Piece{}, nil
+	}
+	result, err := pieces(s.DB.Product.Query().Where(product.Active(true), product.SlugIn(related...)).All(ctx))
+	if err != nil {
+		return nil, err
+	}
+	bySlug := make(map[string]Piece, len(result))
+	for _, v := range result {
+		bySlug[v.Slug] = v
+	}
+	ordered := make([]Piece, 0, len(result))
+	for _, slug := range related {
+		if v, ok := bySlug[slug]; ok {
+			ordered = append(ordered, v)
+			delete(bySlug, slug)
+		}
+	}
+	return ordered, nil
 }
