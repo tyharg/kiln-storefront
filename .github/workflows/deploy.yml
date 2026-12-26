@@ -1,0 +1,67 @@
+name: Deploy
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Terraform target
+        required: true
+        type: choice
+        options: [aws, azure]
+      revision:
+        description: Reviewed Git SHA on main, or a previous SHA for rollback
+        type: string
+        required: true
+permissions:
+  contents: read
+  packages: write
+  id-token: write
+concurrency: production
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      REVISION: ${{ inputs.revision }}
+      CLOUD: ${{ inputs.target }}
+      ARM_USE_OIDC: "true"
+      ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+      ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+      ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Only release commits from main
+        run: |
+          [[ "$GITHUB_REF" == refs/heads/main && "$REVISION" =~ ^[0-9a-f]{40}$ ]]
+          git merge-base --is-ancestor "$REVISION" origin/main
+          git checkout --detach "$REVISION"
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push images
+        run: |
+          for target in api web; do
+            image="ghcr.io/${GITHUB_REPOSITORY,,}-$target:$REVISION"
+            docker build --target "$target" -t "$image" .
+            docker push "$image"
+            echo "TF_VAR_${target}_image=$image" >> "$GITHUB_ENV"
+          done
+      - if: inputs.target == 'aws'
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - uses: hashicorp/setup-terraform@v3
+      - name: Roll out with configured remote state
+        env:
+          TF_INPUTS: ${{ secrets[format('TFVARS_{0}', inputs.target)] }}
+        run: |
+          cd "infrastructure/$CLOUD"
+          test -s backend.tf
+          printf '%s' "$TF_INPUTS" > production.auto.tfvars.json
+          terraform init -input=false
+          terraform plan -input=false -out=release
+          terraform apply -input=false release

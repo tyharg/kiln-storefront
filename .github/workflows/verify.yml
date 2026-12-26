@@ -1,0 +1,38 @@
+name: Verify
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: devtest
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U postgres" --health-interval 3s --health-timeout 3s --health-retries 20
+      redis:
+        image: redis:7.4
+        ports: ['6379:6379']
+      mongo:
+        image: mongo:8.0
+        ports: ['27017:27017']
+    env:
+      TEST_DATABASE_URL: postgres://postgres:devtest@localhost:5432/postgres?sslmode=disable
+      REDIS_URL: redis://localhost:6379
+      MONGODB_URI: mongodb://localhost:27017/kiln
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: go vet ./...
+      - run: go test -race ./...
+      - run: go run ./cmd/server contract && git diff --exit-code web/generated
+      - run: npm ci && npm run build
+        working-directory: web
+      - run: docker build --target api . && docker build --target web .
