@@ -48,7 +48,6 @@ The Node entry point is `web/.kiln/server.mjs`. Kiln discovers file routes, rend
 - [Go controllers](app/controllers) and [domain services](app/services)
 - [Ent schemas](ent/schema) and the [concurrent checkout test](cmd/server/checkout_test.go)
 - [Kiln pages](web/app) and [generated OpenAPI](web/generated/openapi.json)
-- [Image sources and logo](ARTWORK.md)
 
 Run `kiln routes`, `kiln services` or `kiln models` to inspect the app. Regenerate after contract changes with `kiln sync`. Use `kiln db generate` after editing Ent schemas.
 
