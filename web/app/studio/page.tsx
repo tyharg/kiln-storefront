@@ -1,5 +1,5 @@
 import { serverApi } from "@/generated/server";
-import { redirect } from "next/navigation";
+import { redirect } from "@/generated/kiln/request";
 import Editor from "./editor";
 export default async function Studio() {
   const api = await serverApi();

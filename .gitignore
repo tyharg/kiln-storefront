@@ -1,5 +1,4 @@
 node_modules/
-.next/
 .env*
 !.env.example
 .kiln/
@@ -8,7 +7,6 @@ node_modules/
 *.tfvars
 .terraform/
 .DS_Store
-next-env.d.ts
 go.work*
 /server
 *.log

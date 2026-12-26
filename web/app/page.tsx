@@ -1,12 +1,11 @@
 import { publicApi } from "@/generated/server";
 import { Grid } from "./shop";
-export const dynamic = "force-dynamic";
 export default async function Home({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; category?: string }>;
+  searchParams: { q?: string; category?: string };
 }) {
-  const { category = "", q = "" } = await searchParams;
+  const { category = "", q = "" } = searchParams;
   const products = await publicApi.productsIndex({ category, q });
   return (
     <main>

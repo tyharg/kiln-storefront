@@ -278,7 +278,8 @@ p {
   line-height: 1.65;
 }
 .detail + .grid,
-h2 + .grid {
+h2 + .grid,
+h2 + kiln-island .grid {
   margin-top: 34px;
 }
 .line,

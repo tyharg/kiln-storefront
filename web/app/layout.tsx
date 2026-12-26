@@ -7,6 +7,9 @@ export const metadata = {
 export default function Layout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
+      <head>
+        <link rel="icon" href="/jug.svg" />
+      </head>
       <body>
         <header>
           <a className="brand" href="/">

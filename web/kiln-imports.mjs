@@ -31,7 +31,8 @@ for (const src of program.getSourceFiles()) {
       mod = modules.get(name);
     if (
       !mod ||
-      (mod === "@/generated/server" && /^\s*["']use client/.test(src.text))
+      ((mod === "@/generated/server" || mod.startsWith("@/generated/kiln/")) &&
+        /^\s*["']use client/.test(src.text))
     )
       continue;
     if (!needed.has(mod)) needed.set(mod, new Set());

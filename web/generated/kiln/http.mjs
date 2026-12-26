@@ -1,0 +1,204 @@
+import { createServer, request as httpRequest } from "node:http";
+import { request as httpsRequest } from "node:https";
+import { createReadStream, existsSync } from "node:fs";
+import { extname } from "node:path";
+import { createElement as h, Fragment } from "react";
+import { renderToPipeableStream } from "react-dom/server";
+import { match } from "./router.mjs";
+import { Navigation, requests } from "./request";
+
+const origin = new URL(process.env.API_ORIGIN || "http://127.0.0.1:8080");
+if (!["http:", "https:"].includes(origin.protocol))
+  throw Error("Invalid API_ORIGIN");
+const mime = {
+  ".css": "text/css",
+  ".js": "text/javascript",
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".webp": "image/webp",
+  ".svg": "image/svg+xml",
+  ".ico": "image/x-icon",
+  ".woff2": "font/woff2",
+  ".json": "application/json",
+  ".txt": "text/plain",
+  ".avif": "image/avif",
+};
+
+function fail(res, status, location) {
+  if (res.destroyed) return;
+  if (res.headersSent) return res.destroy();
+  if (location) res.setHeader("Location", location);
+  res.writeHead(status, { "Content-Type": "text/plain; charset=utf-8" });
+  res.end(res.statusMessage);
+}
+function proxy(req, res) {
+  // Preserve Host for Go's cross-origin check and preserve separate Set-Cookie lines.
+  const headers = { ...req.headers };
+  for (const k of [
+    "connection",
+    "proxy-connection",
+    "upgrade",
+    "keep-alive",
+    "transfer-encoding",
+    "te",
+    "trailer",
+    "proxy-authorization",
+  ])
+    delete headers[k];
+  const send = origin.protocol === "https:" ? httpsRequest : httpRequest;
+  const out = send(
+    origin,
+    { method: req.method, path: req.url, headers },
+    (upstream) => {
+      const fields = { ...upstream.headers };
+      delete fields.connection;
+      delete fields["transfer-encoding"];
+      res.writeHead(upstream.statusCode, fields);
+      upstream.on("error", () => res.destroy()).pipe(res);
+    },
+  );
+  out.on("error", () => fail(res, 502));
+  out.setTimeout(30000, () => out.destroy());
+  res.on("close", () => out.destroy());
+  req.pipe(out);
+}
+
+export function serve(table, modules, files, hasClient) {
+  const assets = new Map(
+    files
+      .filter((name) => !name.startsWith("_kiln/"))
+      .map((name) => [
+        "/" + name.split("/").map(encodeURIComponent).join("/"),
+        "public/" + name,
+      ]),
+  );
+  for (const name of ["client.js", "server.css", "client.css"]) {
+    if (existsSync(".kiln/" + name))
+      assets.set("/_kiln/" + name, ".kiln/" + name);
+  }
+  const styles = [...assets.keys()].filter(
+    (k) => k.startsWith("/_kiln/") && k.endsWith(".css"),
+  );
+  async function handle(req, res) {
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Cache-Control", "private, no-store");
+    if (!req.url.startsWith("/") || /^\/[\/\\]/.test(req.url))
+      return fail(res, 400);
+    const url = new URL(req.url, "http://kiln.local");
+    if (url.pathname.startsWith("/api/v1/")) return proxy(req, res);
+    if (!["GET", "HEAD", "POST"].includes(req.method)) return fail(res, 405);
+    const file = assets.get(url.pathname);
+    if (file) {
+      if (req.method === "POST") return fail(res, 405);
+      res.setHeader(
+        "Content-Type",
+        mime[extname(file)] || "application/octet-stream",
+      );
+      res.setHeader("Cache-Control", "public, max-age=0, must-revalidate");
+      return createReadStream(file)
+        .on("error", () => fail(res, 404))
+        .pipe(res);
+    }
+    if (url.pathname.startsWith("/_kiln/")) return fail(res, 404);
+    const found = match(table, url.pathname);
+    if (!found) return fail(res, 404);
+    const { route, params } = found;
+    const props = {
+      params,
+      searchParams: Object.fromEntries(url.searchParams),
+    };
+    const page = modules[route.file];
+    const metadata = Object.assign(
+      {},
+      ...route.layouts.map((l) => modules[l].metadata),
+      page.metadata,
+    );
+    let content;
+    if (req.method === "POST") {
+      if (typeof page.action !== "function") return fail(res, 405);
+      const origin = req.headers.origin;
+      if (
+        !origin ||
+        !["http://" + req.headers.host, "https://" + req.headers.host].includes(
+          origin,
+        )
+      )
+        return fail(res, 403);
+      if (
+        req.headers["content-type"]?.split(";")[0] !==
+        "application/x-www-form-urlencoded"
+      )
+        return fail(res, 415);
+      let size = 0;
+      const chunks = [];
+      for await (const chunk of req) {
+        size += chunk.length;
+        if (size > 1048576) return fail(res, 413);
+        chunks.push(chunk);
+      }
+      content = await page.action(
+        new URLSearchParams(Buffer.concat(chunks).toString()),
+        props,
+      );
+    } else content = await page.default(props);
+    let tree = h(
+      Fragment,
+      null,
+      h("meta", {
+        name: "viewport",
+        content: "width=device-width, initial-scale=1",
+      }),
+      metadata.title && h("title", null, metadata.title),
+      metadata.description &&
+        h("meta", { name: "description", content: metadata.description }),
+      ...styles.map((href) =>
+        h("link", { key: href, rel: "stylesheet", href, precedence: "kiln" }),
+      ),
+      content,
+    );
+    for (const name of route.layouts.slice().reverse())
+      tree = h(modules[name].default, props, tree);
+    if (!route.layouts.length) tree = h("html", null, h("body", null, tree));
+    if (res.destroyed) return;
+    let failed = false;
+    const stream = renderToPipeableStream(tree, {
+      bootstrapModules: hasClient ? ["/_kiln/client.js"] : [],
+      onShellReady() {
+        res.writeHead(failed ? 500 : 200, {
+          "Content-Type": "text/html; charset=utf-8",
+        });
+        stream.pipe(res);
+      },
+      onShellError() {
+        fail(res, 500);
+      },
+      onError(e) {
+        failed = true;
+        console.error("Kiln SSR:", e);
+      },
+    });
+    const timeout = setTimeout(() => stream.abort(), 30000);
+    res.once("close", () => {
+      clearTimeout(timeout);
+      if (!res.writableFinished) stream.abort();
+    });
+  }
+  const server = createServer((req, res) =>
+    requests.run(req, () =>
+      handle(req, res).catch((e) => {
+        if (e instanceof Navigation) return fail(res, e.status, e.location);
+        if (e instanceof URIError) return fail(res, 400);
+        console.error("Kiln request:", e);
+        fail(res, 500);
+      }),
+    ),
+  );
+  const host = process.env.KILN_HOST || "127.0.0.1";
+  server.listen(Number(process.env.PORT || 3000), host, () =>
+    console.log("Kiln listening on", server.address()),
+  );
+  const stop = () => server.close(() => process.exit(0));
+  process.once("SIGTERM", stop);
+  process.once("SIGINT", stop);
+}

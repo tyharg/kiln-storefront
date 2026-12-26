@@ -4,10 +4,11 @@ const browser = await chromium.launch({ channel: "chrome", headless: true });
 try {
   const p = await browser.newPage({ viewport: { width: 1300, height: 920 } });
   p.setDefaultTimeout(8000);
-  const site = "http://127.0.0.1:3000";
+  const site = process.env.LOAM_URL || "http://127.0.0.1:3000";
   const see = (t) => p.getByText(t, { exact: false }).first().waitFor();
   const click = (t) => p.getByRole("button", { name: t }).first().click();
-  p.on("pageerror", (e) => console.log(e.message));
+  const errors = [];
+  p.on("pageerror", (e) => errors.push(e.message));
   p.on("response", (r) => {
     if (r.status() >= 400) console.log(r.status(), r.url());
   });
@@ -43,6 +44,7 @@ try {
   await click("Sign in");
   await p.getByText("Manage inventory").click();
   await see("Add a piece");
+  assert.deepEqual(errors, []);
   console.log(
     "PASS: SSR, mobile, search, recommendations, cart, login, purchase, receipt and admin",
   );

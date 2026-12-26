@@ -33,6 +33,6 @@ jobs:
       - run: go vet ./...
       - run: go test -race ./...
       - run: go run ./cmd/server contract && git diff --exit-code web/generated
-      - run: npm ci && npm run build
+      - run: npm ci && npm test && npm run build
         working-directory: web
       - run: docker build --target api . && docker build --target web .

@@ -5,7 +5,7 @@ go 1.25.6
 require (
 	entgo.io/ent v0.14.5
 	github.com/redis/go-redis/v9 v9.17.3
-	github.com/tyharg/kiln v0.1.0
+	github.com/tyharg/kiln v0.2.0
 	go.mongodb.org/mongo-driver/v2 v2.5.0
 	golang.org/x/crypto v0.45.0
 )

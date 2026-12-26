@@ -1,10 +1,9 @@
 import { price } from "../../price";
 import { publicApi } from "@/generated/server";
 import { ApiError } from "@/generated/api";
-import { notFound } from "next/navigation";
+import { notFound } from "@/generated/kiln/request";
 import { Suspense } from "react";
 import { Grid, Photo, Add } from "../../shop";
-export const dynamic = "force-dynamic";
 async function Related({ slug }: { slug: string }) {
   const pieces = await publicApi.recommendationsShow(slug).catch(() => []);
   return pieces.length ? (
@@ -17,9 +16,9 @@ async function Related({ slug }: { slug: string }) {
 export default async function Detail({
   params,
 }: {
-  params: Promise<{ slug: string }>;
+  params: { slug: string };
 }) {
-  const { slug } = await params;
+  const { slug } = params;
   const p = await publicApi.productsShow(slug).catch((e) => {
     if (e instanceof ApiError && e.status === 404) notFound();
     throw e;

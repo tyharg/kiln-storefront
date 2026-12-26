@@ -341,14 +341,14 @@
         "parameters": [
           {
             "in": "query",
-            "name": "q",
+            "name": "category",
             "schema": {
               "type": "string"
             }
           },
           {
             "in": "query",
-            "name": "category",
+            "name": "q",
             "schema": {
               "type": "string"
             }

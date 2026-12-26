@@ -4,11 +4,11 @@ import { Login, Logout } from "../shop";
 export default async function Account({
   searchParams,
 }: {
-  searchParams: Promise<{ checkout?: string; placed?: string }>;
+  searchParams: { checkout?: string; placed?: string };
 }) {
   const api = await serverApi(),
     user = await api.sessionIndex(),
-    query = await searchParams;
+    query = searchParams;
   if (!user.id)
     return (
       <main className="wrap narrow">
