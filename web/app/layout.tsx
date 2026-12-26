@@ -37,7 +37,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
             <img width="30" height="36" src="/jug.svg" alt="" />
             Loam
           </a>
-          <span>Studio ceramics</span>
+          <a href="/docs">Kiln docs</a>
           <a href="/account">Account & orders ↗</a>
         </footer>
       </body>
